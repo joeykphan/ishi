@@ -8,6 +8,7 @@ import { ErrorState } from "./components/ui";
 import { DashboardPage } from "./pages/Dashboard";
 import { LoginPage, SetupPage } from "./pages/Login";
 import { SettingsPage } from "./pages/Settings";
+import { TransactionsPage } from "./pages/Transactions";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -50,6 +51,7 @@ export const routes: RouteObject[] = [
     ),
     children: [
       { index: true, element: <DashboardPage /> },
+      { path: "transactions", element: <TransactionsPage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
