@@ -1,4 +1,4 @@
-# Backend recipes. Run `just --list` to see them.
+# Hearth recipes. Run `just --list` to see them.
 
 # Run every Rust test. This also regenerates web/src/api/generated/.
 test:
@@ -12,11 +12,16 @@ lint:
 types:
     cargo test -p hearth-server --test export_ts
 
-# Run fake-teller on :8787 and the server on :8080 against it. Ctrl-C stops both.
+# Run fake-teller, the server against it, and Vite with fake Teller Connect. Ctrl-C stops all three.
 dev:
     #!/usr/bin/env bash
     set -euo pipefail
     cargo build -p fake-teller -p hearth-server
+    [ -d web/node_modules ] || pnpm --dir web install
     trap 'kill 0' EXIT
+    export BIND_ADDR="${BIND_ADDR:-127.0.0.1:8080}"
     FAKE_TELLER_PORT=8787 ./target/debug/fake-teller &
-    TELLER_BASE_URL=http://127.0.0.1:8787 DATABASE_PATH="${DATABASE_PATH:-hearth-dev.db}" ./target/debug/hearth-server
+    TELLER_BASE_URL=http://127.0.0.1:8787 DATABASE_PATH="${DATABASE_PATH:-hearth-dev.db}" ./target/debug/hearth-server &
+    VITE_TELLER_CONNECT=fake VITE_FAKE_TELLER_TOKEN="${FAKE_TELLER_TOKEN:-token_alex}" pnpm --dir web dev &
+    wait
+

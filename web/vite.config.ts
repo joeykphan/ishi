@@ -3,10 +3,13 @@ import react from "@vitejs/plugin-react";
 import { msw } from "msw/vite";
 import { defineConfig } from "vitest/config";
 
+// The Hearth server's address. The server reads the same variable and defaults to it too.
+const apiAddr = process.env.BIND_ADDR ?? "127.0.0.1:8080";
+
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), ...(command === "serve" ? [msw({ mode: "worker-only" })] : [])],
   server: {
-    proxy: { "/api": "http://localhost:3000" },
+    proxy: { "/api": `http://${apiAddr}` },
   },
   test: {
     environment: "jsdom",
