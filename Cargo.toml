@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/hearth-core"]
+members = ["crates/hearth-core", "crates/fake-teller"]
 
 [workspace.package]
 edition = "2024"
