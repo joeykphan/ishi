@@ -1,6 +1,13 @@
 # Hearth
 
-Hearth is a self-hosted budget app for one household. Each person links their own banks through [Teller](https://teller.io). Hearth syncs transactions, categorizes them with your rules and a local classifier, and tracks envelope budgets. One Rust binary serves the API and the built frontend, and one SQLite file holds the data.
+Hearth is a self-hosted budget app for one household. Each person links their own banks through [Teller](https://teller.io). Hearth syncs transactions, categorizes them, and tracks envelope budgets. One Rust binary serves the API and the built frontend, and one SQLite file holds the data.
+
+Hearth runs the budget without daily attention:
+
+- Your rules decide first, then a local classifier that learns from your corrections. Until the classifier has learned enough, the bank's own category fills in, and the transaction says **From bank category**.
+- A card payment from checking, or a move between two people's accounts, is a transfer. Hearth pairs the two halves and leaves them out of spending.
+- The review queue holds only transactions that none of these can place, such as Venmo payments and checks.
+- Suggested budgets and pacing learn only from months that your synced history fully covers. A category is at risk only when it is on course to overspend by at least $10 and 5% of its budget.
 
 [DESIGN.md](DESIGN.md) describes the data model and the HTTP API.
 
@@ -34,7 +41,7 @@ just dev
 - the server on `127.0.0.1:8080`, with its data in `hearth-dev.db`.
 - Vite on `http://localhost:5173`. It proxies `/api` to the server.
 
-Open `http://localhost:5173` and create your household. On **Accounts**, select **Link account** to link the fixture bank for `token_alex`, then select **Sync now**. To link the other fixture bank, start with `FAKE_TELLER_TOKEN=token_sam just dev`. The [fake-teller README](crates/fake-teller/README.md) lists the fixture tokens and the admin endpoints that add transactions.
+Open `http://localhost:5173` and create your household. On **Accounts**, select **Link account** to link the fixture bank for `token_alex`, then select **Sync now**. To link the other fixture bank, start with `FAKE_TELLER_TOKEN=token_sam just dev`. With both banks linked, the monthly transfer from Alex to Sam shows up as a pair of transfers. The [fake-teller README](crates/fake-teller/README.md) lists the fixture tokens and the admin endpoints that add transactions.
 
 ## Run the tests
 
@@ -173,6 +180,8 @@ To stop the server, unload the agent:
 ```sh
 launchctl bootout gui/$(id -u)/com.hearth.server
 ```
+
+launchd sends SIGTERM. The server finishes the requests in progress and waits up to 5 seconds for a running sync. A sync that is still running then is recorded as `interrupted`, and the next sync fetches its transactions again. Ctrl-C does the same when you run the server in a terminal. Logs have no color codes when they go to a file.
 
 After you rebuild, unload and load the agent again.
 

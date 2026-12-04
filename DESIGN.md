@@ -1,12 +1,12 @@
 # Hearth design: household budget, v1
 
-Hearth is a self-hosted budget app for one household. Two people each link their bank accounts through Teller. Transactions sync automatically and get a category from rules or a local classifier. A dashboard shows where the month stands. This document is the contract that the backend and frontend both build against.
+Hearth is a self-hosted budget app for one household. Two people each link their bank accounts through Teller. Transactions sync automatically and get a category from rules, a local classifier, or the bank's own category label. Hearth pairs transfers between the household's accounts, so a card payment never counts as spending. A dashboard shows where the month stands. This document is the contract that the backend and frontend both build against.
 
 ## Scope of v1
 
 - Two user logins in one household. Each user links their own banks with Teller Connect.
 - Transactions sync by polling Teller. Webhooks need a public URL, and v1 runs behind Tailscale, so polling is the only sync path.
-- Users create categories. Each new transaction gets a category from a user rule, then the classifier, or lands in the review queue.
+- Users create categories. Each new transaction gets a category from a user rule, then the classifier, then the bank's category label, or lands in the review queue. Transfers between household accounts are detected and kept out of spending.
 - Envelope budgets per month with rollover. Suggested budget amounts come from spending history. Pacing alerts flag categories that will overspend.
 - One dashboard page plus pages for transactions, categories and rules, budget, and accounts.
 - One Rust binary serves the API and the built frontend. Data lives in one SQLite file.
@@ -48,12 +48,14 @@ pub struct Category {
 
 pub enum TxStatus { Pending, Posted }
 
-// Who decided the category. Manual is never overwritten by sync, rules, or the classifier.
+// Who decided the category. Manual is never overwritten by sync, rules, transfer detection, or the classifier.
 pub enum Categorization {
     Uncategorized,                                  // in the review queue
     Manual { by: UserId },
     Rule { rule: RuleId },
     Model { confidence: f32 },                      // confidence >= threshold
+    Provider,                                       // from the bank's category label
+    Transfer { counterpart: TransactionId },        // one half of a transfer between household accounts
 }
 
 pub struct Transaction {
@@ -83,9 +85,18 @@ pub struct Rule {
 1. If the transaction is already `Manual`, keep it.
 2. The first matching rule by ascending `priority` wins.
 3. Otherwise the classifier predicts. At or above `MODEL_THRESHOLD` (0.70), return `Model`.
-4. Otherwise return `Uncategorized`.
+4. Otherwise, if `BANK_CATEGORIES` maps the transaction's `provider_category` to a starter category the household still has, return `Provider`.
+5. Otherwise return `Uncategorized`.
 
-The classifier is multinomial naive Bayes with Laplace smoothing. Features are lowercase tokens of `merchant` and `description` with digits stripped, plus `pc:<provider_category>`. It trains on transactions whose categorization is `Manual` or `Rule`. It rebuilds from the database at startup and after each manual change. A household has thousands of rows at most, so a full rebuild costs milliseconds and needs no stored model. Training never reads the classifier's own `Model` labels.
+The classifier is multinomial naive Bayes with Laplace smoothing. Features are lowercase tokens of `merchant` and `description` with digits stripped, plus `pc:<provider_category>`. It trains on transactions whose categorization is `Manual` or `Rule`. It rebuilds from the database at startup and after each manual change. A household has thousands of rows at most, so a full rebuild costs milliseconds and needs no stored model. Training never reads `Model`, `Provider`, or `Transfer` labels.
+
+The classifier abstains until it has trained on two categories, so on a first sync the bank's label categorizes most rows. `BANK_CATEGORIES` in `hearth-core` lists all 28 values of Teller's `details.category`. It maps each one to a starter category, or to nothing when the value covers too many kinds of spending to guess: `accommodation`, `advertising`, `charity`, `education`, `general`, `insurance`, `investment`, `loan`, `office`, `service`, and `tax`. The starter categories are the 14 that the first migration seeds. A `starter` key on each one keeps the mapping working after a rename.
+
+### Detecting transfers
+
+`pair_transfers(candidates) -> Vec<TransferPair>` is a pure function. Two transactions pair when they are on different accounts, have opposite amounts of the same size, and are dated at most `TRANSFER_WINDOW_DAYS` (4) apart. Each transaction joins at most one pair. The closest dates pair first, then the earlier outflow, then the lower ids, so the result depends only on the set of rows.
+
+Detection runs over every transaction that is not `Manual`, so a hand-set category wins. Both halves of a pair get `Transfer`, each pointing at the other. The category is the starter Credit Card Payment when either half is on a credit card, and the starter Transfer otherwise. Either one stands in when the other was deleted or archived. Both are `Transfer` kind, so neither half counts as spending or income.
 
 When a user sets a category by hand, the API offers "always categorize <merchant> as <category>", which creates a `MerchantEquals` rule.
 
@@ -105,13 +116,14 @@ pub enum Pace { NoBudget, OnTrack, AtRisk { projected_overspend: Money }, Over }
 
 - `available(m) = available(m-1) + assigned(m) + activity(m)` for expense categories. Overspending carries forward as a negative amount, as in YNAB. The envelope opens at the category's first month with a nonzero assignment, so activity before that month never rolls over.
 - `NoBudget` means nothing is assigned this month and nothing rolled over. Otherwise `Over` means `available < 0`.
-- Pacing projects the month's spending as `projected = spent_so_far + expected_remaining`. `expected_remaining` is the median, over the last 6 complete months that have data, of that month's total spending minus its spending through the same day of month. A rent paid on day 1 therefore projects no more spending after day 1. With fewer than 2 such months, pacing falls back to `spent_so_far / days_elapsed * days_in_month`, and only after day 7. Before then it reports `OnTrack`. `AtRisk` means the projection exceeds `rollover + assigned`.
+- A month is complete history only when the household's data covers all of it. Each account's data starts at its first transaction, so the first complete month is the first month that starts on or after the latest of those dates. Teller returns about 90 days on a first sync, so a history that starts on September 15 makes October the first complete month.
+- Pacing projects the month's spending as `projected = spent_so_far + expected_remaining`. `expected_remaining` is the median, over the last 6 complete months that have data, of that month's total spending minus its spending through the same day of month. A rent paid on day 1 therefore projects no more spending after day 1. With fewer than 2 such months, pacing falls back to `spent_so_far / days_elapsed * days_in_month`, and only after day 7. Before then it reports `OnTrack`. `AtRisk` means the projection exceeds `budget = rollover + assigned` by at least $10 and by at least 5% of `budget`. A smaller projected overspend reports `OnTrack`.
 - `suggest(category, history)` returns the median of monthly spending over the last 6 complete months that have data, rounded up to the next $5. It returns nothing when fewer than 2 months have data.
 - `Alert`s are derived on read from `Pace`. Nothing stores them.
 
 ## Storage (hearth-server, SQLite via sqlx migrations)
 
-Tables: `users`, `sessions`, `enrollments` (Teller access token, owner user, institution, status), `accounts` (enrollment, provider id, name, type, subtype, last4, owner user, balance cache), `transactions` (unique `(account_id, provider_id)`), `categories`, `rules`, `budget_assignments` (`(category_id, month)` primary key), `sync_runs` (enrollment, started, finished, outcome, counts).
+Tables: `users`, `sessions`, `enrollments` (Teller access token, owner user, institution, status), `accounts` (enrollment, provider id, name, type, subtype, last4, owner user, balance cache), `transactions` (unique `(account_id, provider_id)`, and `transfer_id` for the other half of a transfer), `categories` (`starter` names a seeded category), `rules`, `budget_assignments` (`(category_id, month)` primary key), `sync_runs` (enrollment, started, finished, outcome, counts).
 
 The database is the cache. The UI reads only from SQLite and never calls Teller.
 
@@ -119,8 +131,9 @@ The database is the cache. The UI reads only from SQLite and never calls Teller.
 
 - `TellerClient` trait with `list_accounts`, `list_transactions(account, since)`, and `get_balances`. `HttpTeller` implements it with reqwest, mTLS (`TELLER_CERT_PATH`, `TELLER_KEY_PATH`, which sandbox does not need), and HTTP basic auth with the access token as the username. The base URL comes from `TELLER_BASE_URL` so tests point at fake-teller.
 - Parse Teller JSON into private DTOs, then map them into domain types in one module. Unknown enum values become an error that the sync run records, not a panic.
-- Sync is idempotent. For each active enrollment, it fetches transactions from the last 30 days, or all history on the first sync. It upserts each transaction on `(account_id, provider_id)` and deletes pending rows in the window that Teller no longer returns, because a pending transaction can be replaced when it posts. It categorizes only rows that are new or still `Uncategorized`. Running sync twice produces the same database.
+- Sync is idempotent. For each active enrollment, it fetches transactions from the last 30 days, or all history on the first sync. It upserts each transaction on `(account_id, provider_id)` and deletes pending rows in the window that Teller no longer returns, because a pending transaction can be replaced when it posts. It categorizes only rows that are new, still `Uncategorized`, or labeled `Provider`, then pairs transfers. Running sync twice produces the same database.
 - A background task syncs every `SYNC_INTERVAL_MINUTES` (default 60). `POST /api/sync` runs it on demand. One sync at a time: a second request while one runs returns the running sync's id.
+- On SIGTERM or Ctrl-C the server stops the background task and finishes in-flight requests. It gives a running sync 5 seconds to finish. After that it marks the run `interrupted` and aborts it, and the open database transaction rolls back.
 - A 401 or `enrollment.disconnected` response marks the enrollment `Disconnected`. The UI then asks the owner to reconnect.
 
 ## HTTP API
@@ -153,7 +166,7 @@ POST   /api/budget/:month/apply-suggestions
 GET    /api/dashboard?month=           -> Dashboard {
          left_to_spend, income, spent, cumulative_daily: {day, this_month, last_month}[],
          by_category: {category, spent, assigned}[], alerts, needs_review_count,
-         recent: Transaction[] }
+         recent: Transaction[] }    // spent excludes Transfer-kind categories
 ```
 
 ## Frontend
@@ -173,9 +186,9 @@ Stack: React 19, Vite, TanStack Query, React Router, Tailwind, and Recharts. Use
 
 ## Tests
 
-- hearth-core: unit tests for rule precedence, the classifier (learns from corrections, abstains below threshold), budget rollover, pacing, and suggestions.
-- hearth-server: integration tests that boot the server on a temp SQLite file with fake-teller in the same process. They cover login, linking an enrollment, sync (first sync, re-sync, a pending transaction replaced by a posted one, a disconnected enrollment), categorization through the API, and budget and dashboard responses. No test needs a Teller token.
-- web: Vitest and Testing Library with MSW for components. One Playwright test drives the real binary with fake-teller: log in, link, sync, categorize, and see the dashboard change.
+- hearth-core: unit tests for rule precedence, the bank category table, the classifier (learns from corrections, abstains below threshold), transfer pairing, budget rollover, pacing, the at-risk threshold, partial first months, and suggestions.
+- hearth-server: integration tests that boot the server on a temp SQLite file with fake-teller in the same process. They cover login, linking an enrollment, sync (first sync, re-sync, a pending transaction replaced by a posted one, a disconnected enrollment), the review queue after a first sync, transfer pairing and its effect on `spent`, categorization through the API, budget and dashboard responses, and shutdown during a sync. No test needs a Teller token.
+- web: Vitest and Testing Library with MSW for components. One Playwright test drives the real binary with fake-teller: log in, link, sync, categorize, pay the card, and see the dashboard change.
 
 ## Running
 
@@ -223,6 +236,19 @@ The Budget math section above now holds three changes. Rollover starts at the fi
 - Budget lines add `suggested`. Totals are `{assigned, rollover, activity, available, income}`. An `Alert` is `{category, kind: "at_risk", projected_overspend}` or `{category, kind: "over", overspent}`. `PUT /api/budget/:month/:category` returns the whole `BudgetMonth`. `apply-suggestions` fills only lines with nothing assigned.
 - The dashboard reports spending as positive cents. "Spent" is expense-category outflow net of refunds, plus uncategorized outflow. `by_category` adds `available` and `pace`. With `owner`, transaction figures cover that user's accounts, while budget figures stay household-wide. `recent` is the month's 10 newest transactions, and `needs_review_count` counts every uncategorized transaction.
 - Unknown `/api` routes return the JSON error body with code `not_found`. Any other path serves `WEB_DIST`, with `index.html` as the fallback.
+
+### Running without review
+
+v1 sent every new transaction to review, counted card payments as spending, and flagged a category a few dollars over. These choices fix that.
+
+- `Provider` is its own `Categorization` variant rather than a built-in rule. It must rank below the classifier, it must not train the classifier, and the UI labels it "From bank category". A rule would do none of those.
+- Teller's `loan` value maps to nothing. Teller uses it for credit card payments. Transfer detection handles the ones between household accounts, and a payment to an unlinked lender needs a person. `home` maps to Rent & Mortgage, so a hardware store purchase that Teller labels `home` lands there until a rule or a correction moves it. `income` maps to Paycheck.
+- `Provider` rows are categorized again on every pass, so a new rule or a newly confident classifier replaces the bank's label. `Model` rows still are not.
+- Transfer detection outranks rules and the classifier, because a matched pair is stronger evidence than a merchant name. Only `Manual` outranks it. Setting one half by hand releases the other half, which is then categorized on its own.
+- `transfer_id` has no foreign key. When a pending half is deleted, the categorization pass at the end of the same sync re-pairs or releases the other half. Until then the API can return a `counterpart` that no longer exists.
+- `Transaction` adds `transfer_account`, the account of the other half, so the UI can say "Transfer with Cash Rewards Visa ··9876".
+- The first complete month uses the latest first-transaction date across accounts. A household that links a brand-new card therefore loses suggestions until two months after the card's first transaction.
+- The 5% at-risk threshold is 5% of `rollover + assigned`, the same budget the projection compares against.
 
 ### Configuration
 
