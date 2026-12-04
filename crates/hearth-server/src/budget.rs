@@ -35,34 +35,33 @@ async fn budget_month(state: &AppState, month: Month, today: NaiveDate) -> ApiRe
     .bind(month.to_string())
     .fetch_all(&state.db)
     .await?;
-    let activity: Vec<(i64, String, i64)> = sqlx::query_as(
-        "SELECT category_id, substr(date, 1, 7), SUM(amount) FROM transactions \
-         WHERE category_id IS NOT NULL AND date <= ? GROUP BY category_id, substr(date, 1, 7)",
+    let activity: Vec<(i64, NaiveDate, i64)> = sqlx::query_as(
+        "SELECT category_id, date, SUM(amount) FROM transactions \
+         WHERE category_id IS NOT NULL AND date <= ? GROUP BY category_id, date",
     )
     .bind(month.last_day())
     .fetch_all(&state.db)
     .await?;
 
-    let parse_month = |s: &str| s.parse::<Month>().map_err(|e| AppError::Internal(e.into()));
     let mut entries: HashMap<i64, BTreeMap<Month, MonthEntry>> = HashMap::new();
-    let mut spending: HashMap<i64, BTreeMap<Month, Money>> = HashMap::new();
     for (category, m, assigned) in assignments {
-        entries
-            .entry(category)
-            .or_default()
-            .entry(parse_month(&m)?)
-            .or_default()
-            .assigned = Money(assigned);
-    }
-    for (category, m, sum) in activity {
-        let m = parse_month(&m)?;
+        let m = m
+            .parse::<Month>()
+            .map_err(|e| AppError::Internal(e.into()))?;
         entries
             .entry(category)
             .or_default()
             .entry(m)
             .or_default()
-            .activity = Money(sum);
-        spending.entry(category).or_default().insert(m, Money(sum));
+            .assigned = Money(assigned);
+    }
+    for (category, date, sum) in activity {
+        let entry = entries
+            .entry(category)
+            .or_default()
+            .entry(Month::of(date))
+            .or_default();
+        *entry.daily.entry(date.day()).or_default() += Money(sum);
     }
 
     let suggest_before = month.min(Month::of(today));
@@ -71,22 +70,23 @@ async fn budget_month(state: &AppState, month: Month, today: NaiveDate) -> ApiRe
     for (id, kind) in categories {
         match parse_enum::<CategoryKind>("category kind", &kind)? {
             CategoryKind::Expense => {
-                let history = entries.get(&id).cloned().unwrap_or_default();
+                let history = entries.remove(&id).unwrap_or_default();
                 let line = budget_line(CategoryId(id), month, &history, today);
-                let suggested = spending.get(&id).and_then(|s| suggest(s, suggest_before));
+                let suggested = suggest(&history, suggest_before);
                 lines.push(BudgetLineView { line, suggested });
             }
             CategoryKind::Income => {
                 income += entries
                     .get(&id)
                     .and_then(|h| h.get(&month))
-                    .map_or(Money::ZERO, |e| e.activity);
+                    .map_or(Money::ZERO, MonthEntry::activity);
             }
             CategoryKind::Transfer => {}
         }
     }
     let totals = BudgetTotals {
         assigned: lines.iter().map(|l| l.line.assigned).sum(),
+        rollover: lines.iter().map(|l| l.line.rollover).sum(),
         activity: lines.iter().map(|l| l.line.activity).sum(),
         available: lines.iter().map(|l| l.line.available).sum(),
         income,

@@ -4,7 +4,7 @@ import type { Money } from "./Money";
 /**
  * Sums across budget lines.
  */
-export type BudgetTotals = { assigned: Money, activity: Money, available: Money, 
+export type BudgetTotals = { assigned: Money, rollover: Money, activity: Money, available: Money, 
 /**
  * Income-category activity for the month.
  */

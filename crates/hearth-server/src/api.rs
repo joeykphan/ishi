@@ -317,6 +317,7 @@ pub struct BudgetLineView {
 #[derive(Debug, Clone, Serialize, TS)]
 pub struct BudgetTotals {
     pub assigned: Money,
+    pub rollover: Money,
     pub activity: Money,
     pub available: Money,
     /// Income-category activity for the month.

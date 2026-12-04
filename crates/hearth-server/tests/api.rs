@@ -636,10 +636,11 @@ async fn budget_carries_overspending_forward() {
         )
         .await;
 
+    // The envelope opens at the first assignment, last month, so earlier spending does not roll over.
     let grocery_txs = h.all_transactions(&format!("category={groceries}")).await;
-    let before: i64 = grocery_txs
+    let last_month: i64 = grocery_txs
         .iter()
-        .filter(|t| date(t) < this)
+        .filter(|t| date(t) >= prev && date(t) < this)
         .map(amount)
         .sum();
     let during: i64 = grocery_txs
@@ -647,10 +648,10 @@ async fn budget_carries_overspending_forward() {
         .filter(|t| date(t) >= this)
         .map(amount)
         .sum();
-    let expected_rollover = 1_000 + before;
+    let expected_rollover = 1_000 + last_month;
     assert!(
         expected_rollover < 0,
-        "the fixtures spend more than $10 on groceries before this month"
+        "the fixtures spend more than $10 on groceries last month"
     );
 
     let line = budget["lines"]
