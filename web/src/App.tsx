@@ -5,6 +5,7 @@ import { ApiError } from "./api/client";
 import { useMe } from "./api/queries";
 import { AppShell } from "./components/AppShell";
 import { ErrorState } from "./components/ui";
+import { DashboardPage } from "./pages/Dashboard";
 import { LoginPage, SetupPage } from "./pages/Login";
 import { SettingsPage } from "./pages/Settings";
 
@@ -48,6 +49,7 @@ export const routes: RouteObject[] = [
       </RequireAuth>
     ),
     children: [
+      { index: true, element: <DashboardPage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
