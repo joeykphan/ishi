@@ -12,6 +12,12 @@ pub const SUGGESTION_LOOKBACK_MONTHS: u32 = 6;
 /// Without two months of history, pacing waits this many days before projecting linearly.
 const LINEAR_PACING_AFTER_DAY: u32 = 7;
 
+/// A projected overspend below this many cents never flags a category.
+const AT_RISK_MIN_OVERSPEND: i64 = 1_000;
+
+/// A projected overspend below this percentage of the budget never flags a category.
+const AT_RISK_MIN_PERCENT: i64 = 5;
+
 /// Where an expense category stands against its budget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -20,7 +26,8 @@ pub enum Pace {
     NoBudget,
     /// Projected spending fits the budget.
     OnTrack,
-    /// Projected spending exceeds `rollover + assigned` by this much.
+    /// Projected spending exceeds `rollover + assigned` by this much, and by at
+    /// least $10 or 5% of `rollover + assigned`, whichever is larger.
     AtRisk { projected_overspend: Money },
     /// `available` is negative.
     Over,
@@ -148,7 +155,9 @@ pub fn budget_line(
 /// With two or more months of history, the projection is spending so far plus
 /// the median of what past months spent after the same day of month. A rent
 /// paid on day 1 therefore projects no further spending. With less history it
-/// falls back to a linear projection, and only after day 7.
+/// falls back to a linear projection, and only after day 7. A projected
+/// overspend smaller than $10 or 5% of `budget`, whichever is larger, is noise
+/// and reports `OnTrack`.
 fn pace(
     budget: Money,
     activity: Money,
@@ -177,7 +186,9 @@ fn pace(
         i64::try_from(linear).unwrap_or(i64::MAX)
     };
     let overspend = projected.saturating_sub(budget.0);
-    if overspend > 0 {
+    let noticeable = overspend >= AT_RISK_MIN_OVERSPEND
+        && i128::from(overspend) * 100 >= i128::from(budget.0) * i128::from(AT_RISK_MIN_PERCENT);
+    if noticeable {
         Pace::AtRisk {
             projected_overspend: Money(overspend),
         }
@@ -373,6 +384,39 @@ mod tests {
         );
         let slower = budget_line(CAT, m("2026-12"), &history, day("2026-12-20"));
         assert_eq!(slower.pace, Pace::OnTrack);
+    }
+
+    /// Pace on day 15 of a 30-day month with no history, so the projection is
+    /// twice the spending so far.
+    fn linear_pace(budget: i64, spent_by_day_15: i64) -> Pace {
+        let history = BTreeMap::from([(m("2026-11"), entry(budget, &[(2, -spent_by_day_15)]))]);
+        budget_line(CAT, m("2026-11"), &history, day("2026-11-15")).pace
+    }
+
+    #[test]
+    fn at_risk_needs_ten_dollars_over_on_a_small_budget() {
+        // 5% of $100 is $5, so $10 is the bar.
+        assert_eq!(linear_pace(10_000, 5_499), Pace::OnTrack, "$9.98 over");
+        assert_eq!(
+            linear_pace(10_000, 5_500),
+            Pace::AtRisk {
+                projected_overspend: Money(1_000)
+            },
+            "$10.00 over"
+        );
+    }
+
+    #[test]
+    fn at_risk_needs_five_percent_over_on_a_large_budget() {
+        // 5% of $1,000 is $50, so a $49.98 projected overspend is noise.
+        assert_eq!(linear_pace(100_000, 52_499), Pace::OnTrack, "$49.98 over");
+        assert_eq!(
+            linear_pace(100_000, 52_500),
+            Pace::AtRisk {
+                projected_overspend: Money(5_000)
+            },
+            "$50.00 over"
+        );
     }
 
     #[test]
