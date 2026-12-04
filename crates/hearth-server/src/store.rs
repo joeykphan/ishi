@@ -1,0 +1,298 @@
+//! Row types, their parsing into domain types, and the categorization refresh.
+//!
+//! Rows are external data. Each parse function here is the one place a row
+//! becomes a domain value. The schema's CHECK constraints make these parses
+//! infallible in practice, so a failure surfaces as a decode error.
+
+use chrono::NaiveDate;
+use hearth_core::{
+    AccountId, AmountRange, Categorization, CategoryId, Classifier, Confidence, Money, Pattern,
+    Rule, RuleId, RuleMatch, TransactionId, TxDetails, TxStatus, UserId, categorize,
+};
+use sqlx::{FromRow, SqliteConnection};
+
+use crate::api::Transaction;
+use crate::state::AppState;
+
+fn corrupt(what: String) -> sqlx::Error {
+    sqlx::Error::Decode(what.into())
+}
+
+/// Columns every transaction query selects. Use with `FROM transactions t`.
+pub(crate) const TX_COLUMNS: &str = "t.id, t.account_id, t.date, t.amount, t.status, t.merchant, t.description, \
+     t.provider_category, t.categorization, t.category_id, t.categorized_by, t.rule_id, t.confidence";
+
+#[derive(Debug, FromRow)]
+pub(crate) struct TxRow {
+    pub id: i64,
+    pub account_id: i64,
+    pub date: NaiveDate,
+    pub amount: i64,
+    pub status: String,
+    pub merchant: String,
+    pub description: String,
+    pub provider_category: Option<String>,
+    pub categorization: String,
+    pub category_id: Option<i64>,
+    pub categorized_by: Option<i64>,
+    pub rule_id: Option<i64>,
+    pub confidence: Option<f64>,
+}
+
+pub(crate) fn status_str(status: TxStatus) -> &'static str {
+    match status {
+        TxStatus::Pending => "pending",
+        TxStatus::Posted => "posted",
+    }
+}
+
+impl TxRow {
+    pub fn details(&self) -> sqlx::Result<TxDetails> {
+        let status = match self.status.as_str() {
+            "pending" => TxStatus::Pending,
+            "posted" => TxStatus::Posted,
+            other => return Err(corrupt(format!("transaction {} status {other:?}", self.id))),
+        };
+        Ok(TxDetails {
+            account: AccountId(self.account_id),
+            date: self.date,
+            amount: Money(self.amount),
+            status,
+            merchant: self.merchant.clone(),
+            description: self.description.clone(),
+            provider_category: self.provider_category.clone(),
+        })
+    }
+
+    pub fn categorization(&self) -> sqlx::Result<Categorization> {
+        let bad = || {
+            corrupt(format!(
+                "transaction {} categorization {:?}",
+                self.id, self.categorization
+            ))
+        };
+        let category = self.category_id.map(CategoryId);
+        Ok(match (self.categorization.as_str(), category) {
+            ("uncategorized", None) => Categorization::Uncategorized,
+            ("manual", Some(category)) => Categorization::Manual {
+                category,
+                by: UserId(self.categorized_by.ok_or_else(bad)?),
+            },
+            ("rule", Some(category)) => Categorization::Rule {
+                category,
+                rule: RuleId(self.rule_id.ok_or_else(bad)?),
+            },
+            ("model", Some(category)) => {
+                #[expect(clippy::cast_possible_truncation, reason = "stored from an f32")]
+                let p = self.confidence.ok_or_else(bad)? as f32;
+                Categorization::Model {
+                    category,
+                    confidence: Confidence::new(p).ok_or_else(bad)?,
+                }
+            }
+            _ => return Err(bad()),
+        })
+    }
+
+    /// The API view. `model` supplies a suggestion for uncategorized rows.
+    pub fn into_api(self, model: &Classifier) -> sqlx::Result<Transaction> {
+        let details = self.details()?;
+        let categorization = self.categorization()?;
+        let suggested_category = match categorization {
+            Categorization::Uncategorized => model.predict(&details).map(|p| p.category),
+            Categorization::Manual { .. }
+            | Categorization::Rule { .. }
+            | Categorization::Model { .. } => None,
+        };
+        Ok(Transaction {
+            id: TransactionId(self.id),
+            account: details.account,
+            date: details.date,
+            amount: details.amount,
+            status: details.status,
+            merchant: details.merchant,
+            description: details.description,
+            provider_category: details.provider_category,
+            category: categorization.category(),
+            categorization,
+            suggested_category,
+        })
+    }
+}
+
+/// The column values that store a categorization.
+pub(crate) struct CategorizationColumns {
+    pub kind: &'static str,
+    pub category: Option<i64>,
+    pub by: Option<i64>,
+    pub rule: Option<i64>,
+    pub confidence: Option<f64>,
+}
+
+impl From<Categorization> for CategorizationColumns {
+    fn from(c: Categorization) -> CategorizationColumns {
+        let none = CategorizationColumns {
+            kind: "uncategorized",
+            category: None,
+            by: None,
+            rule: None,
+            confidence: None,
+        };
+        match c {
+            Categorization::Uncategorized => none,
+            Categorization::Manual { category, by } => CategorizationColumns {
+                kind: "manual",
+                category: Some(category.0),
+                by: Some(by.0),
+                ..none
+            },
+            Categorization::Rule { category, rule } => CategorizationColumns {
+                kind: "rule",
+                category: Some(category.0),
+                rule: Some(rule.0),
+                ..none
+            },
+            Categorization::Model {
+                category,
+                confidence,
+            } => CategorizationColumns {
+                kind: "model",
+                category: Some(category.0),
+                confidence: Some(f64::from(confidence.value())),
+                ..none
+            },
+        }
+    }
+}
+
+/// Sets a transaction's categorization. With `only_if_uncategorized`, a row that
+/// someone categorized meanwhile is left alone. Returns whether a row changed.
+pub(crate) async fn set_categorization(
+    conn: &mut SqliteConnection,
+    id: TransactionId,
+    c: Categorization,
+    only_if_uncategorized: bool,
+) -> sqlx::Result<bool> {
+    let cols = CategorizationColumns::from(c);
+    let guard = if only_if_uncategorized {
+        " AND categorization = 'uncategorized'"
+    } else {
+        ""
+    };
+    let done = sqlx::query(&format!(
+        "UPDATE transactions SET categorization = ?, category_id = ?, categorized_by = ?, rule_id = ?, confidence = ? \
+         WHERE id = ?{guard}"
+    ))
+    .bind(cols.kind)
+    .bind(cols.category)
+    .bind(cols.by)
+    .bind(cols.rule)
+    .bind(cols.confidence)
+    .bind(id.0)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+#[derive(Debug, FromRow)]
+pub(crate) struct RuleRow {
+    pub id: i64,
+    pub priority: i64,
+    pub match_type: String,
+    pub match_value: String,
+    pub amount_min: Option<i64>,
+    pub amount_max: Option<i64>,
+    pub account_id: Option<i64>,
+    pub category_id: i64,
+}
+
+impl TryFrom<RuleRow> for Rule {
+    type Error = sqlx::Error;
+    fn try_from(r: RuleRow) -> sqlx::Result<Rule> {
+        let bad = |what: &str| corrupt(format!("rule {} {what}", r.id));
+        let pattern = Pattern::try_from(r.match_value.clone()).map_err(|_| bad("pattern"))?;
+        let matcher = match r.match_type.as_str() {
+            "merchant_equals" => RuleMatch::MerchantEquals(pattern),
+            "merchant_contains" => RuleMatch::MerchantContains(pattern),
+            "description_contains" => RuleMatch::DescriptionContains(pattern),
+            _ => return Err(bad("match_type")),
+        };
+        Ok(Rule {
+            id: RuleId(r.id),
+            priority: i32::try_from(r.priority).map_err(|_| bad("priority"))?,
+            matcher,
+            amount: AmountRange::new(r.amount_min.map(Money), r.amount_max.map(Money))
+                .map_err(|_| bad("amounts"))?,
+            account: r.account_id.map(AccountId),
+            category: CategoryId(r.category_id),
+        })
+    }
+}
+
+/// The `(match_type, match_value)` columns for a matcher.
+pub(crate) fn matcher_columns(m: &RuleMatch) -> (&'static str, &str) {
+    match m {
+        RuleMatch::MerchantEquals(p) => ("merchant_equals", p.as_str()),
+        RuleMatch::MerchantContains(p) => ("merchant_contains", p.as_str()),
+        RuleMatch::DescriptionContains(p) => ("description_contains", p.as_str()),
+    }
+}
+
+pub(crate) const RULE_COLUMNS: &str =
+    "id, priority, match_type, match_value, amount_min, amount_max, account_id, category_id";
+
+pub(crate) async fn load_rules(conn: &mut SqliteConnection) -> sqlx::Result<Vec<Rule>> {
+    let rows: Vec<RuleRow> = sqlx::query_as(&format!(
+        "SELECT {RULE_COLUMNS} FROM rules ORDER BY priority, id"
+    ))
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(Rule::try_from).collect()
+}
+
+/// Rebuilds the classifier from `Manual` and `Rule` labels, then categorizes every
+/// `Uncategorized` transaction. Runs after sync, rule changes, and manual changes.
+pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
+    let _serial = state.recategorize.lock().await;
+    let mut conn = state.db.acquire().await?;
+    let rules = load_rules(&mut conn).await?;
+
+    let labeled: Vec<TxRow> = sqlx::query_as(&format!(
+        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization IN ('manual', 'rule')"
+    ))
+    .fetch_all(&mut *conn)
+    .await?;
+    let examples: Vec<(TxDetails, CategoryId)> = labeled
+        .iter()
+        .map(|row| {
+            Ok((
+                row.details()?,
+                row.categorization()?
+                    .category()
+                    .ok_or_else(|| corrupt("label".into()))?,
+            ))
+        })
+        .collect::<sqlx::Result<_>>()?;
+    let model = Classifier::train(examples.iter().map(|(d, c)| (d, *c)));
+
+    let queue: Vec<TxRow> = sqlx::query_as(&format!(
+        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization = 'uncategorized'"
+    ))
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+    for row in &queue {
+        let decided = categorize(
+            &row.details()?,
+            Categorization::Uncategorized,
+            &rules,
+            &model,
+        );
+        if decided != Categorization::Uncategorized {
+            set_categorization(&mut tx, TransactionId(row.id), decided, true).await?;
+        }
+    }
+    tx.commit().await?;
+    state.set_model(model);
+    Ok(())
+}
