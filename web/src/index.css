@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #f2f2ef;
+  --surface-3: #e9e9e5;
+  --border: rgba(11, 11, 11, 0.09);
+  --text: #191919;
+  --muted: #666666;
+  --faint: #8c8c8c;
+  --accent: #257de0;
+  --accent-ink: #1b64be;
+  --accent-soft: #e6f0fc;
+  --on-accent: #ffffff;
+  --good: #0aac23;
+  --good-ink: #006c10;
+  --good-soft: #e5f6e8;
+  --warning: #fbb315;
+  --warning-ink: #8a5a00;
+  --warning-soft: #fef4dc;
+  --critical: #dc3c3d;
+  --critical-ink: #b42829;
+  --critical-soft: #fce8e8;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --chart-this: #257de0;
+  --chart-last: #b4b4b4;
+  --chart-budget: #8c8c8c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0e0e0f;
+    --surface: #19191a;
+    --surface-2: #222224;
+    --surface-3: #2c2c2e;
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #efefef;
+    --muted: #9c9c9c;
+    --faint: #7a7a7a;
+    --accent: #338ced;
+    --accent-ink: #6aabf1;
+    --accent-soft: #15273d;
+    --on-accent: #ffffff;
+    --good: #0aac23;
+    --good-ink: #53c556;
+    --good-soft: #132a17;
+    --warning: #fbb315;
+    --warning-ink: #fbb315;
+    --warning-soft: #2e2510;
+    --critical: #dc3c3d;
+    --critical-ink: #eb6263;
+    --critical-soft: #331718;
+    --chart-grid: #303030;
+    --chart-axis: #474747;
+    --chart-this: #338ced;
+    --chart-last: #5c5c5c;
+    --chart-budget: #8a8a8a;
+  }
+}
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-good: var(--good);
+  --color-good-ink: var(--good-ink);
+  --color-good-soft: var(--good-soft);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-soft: var(--warning-soft);
+  --color-critical: var(--critical);
+  --color-critical-ink: var(--critical-ink);
+  --color-critical-soft: var(--critical-soft);
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background: var(--bg);
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
