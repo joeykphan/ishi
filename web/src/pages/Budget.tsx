@@ -213,7 +213,7 @@ export function BudgetPage() {
                         <div className="flex min-w-0 items-center gap-2">
                           <Swatch color={category.color} />
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <p className="truncate font-medium">{category.name}</p>
+                            <p className="font-medium sm:truncate">{category.name}</p>
                             {tone === "warning" && <StatusBadge tone={tone}>{paceLabel(line.pace)}</StatusBadge>}
                             <p className="w-full text-xs text-muted tnum sm:hidden">{formatMoney(-line.activity, "whole")} spent</p>
                           </div>

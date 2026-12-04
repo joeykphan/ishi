@@ -42,7 +42,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
     };
   }, [draft, value, onChange]);
   return (
-    <div className="relative min-w-0 flex-1 sm:max-w-xs">
+    <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:max-w-xs">
       <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
       <input
         type="search"
