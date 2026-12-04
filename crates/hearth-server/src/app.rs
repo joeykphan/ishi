@@ -1,7 +1,8 @@
 //! Router assembly and the serve loop.
 
-use std::future::Future;
+use std::future::{Future, IntoFuture};
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::Context;
 use axum::Router;
@@ -59,8 +60,16 @@ fn router(state: AppState, web_dist: &Path) -> Router {
         .with_state(state)
 }
 
+/// How long shutdown waits for a running sync before it marks the run `interrupted`.
+const SYNC_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+
 /// Opens the database, rebuilds the classifier, starts the background sync, and
 /// serves on `listener` until `shutdown` resolves.
+///
+/// Shutdown stops the background sync, lets in-flight requests finish, and
+/// gives a running sync [`SYNC_SHUTDOWN_GRACE`] to finish. A sync still running
+/// then is aborted, its database transaction rolls back, and its run is marked
+/// `interrupted`.
 ///
 /// # Errors
 ///
@@ -79,12 +88,30 @@ pub async fn serve(
     let background = config
         .sync_interval
         .map(|every| sync::spawn_background(state.clone(), every));
-    let result = axum::serve(listener, router(state, &config.web_dist))
-        .with_graceful_shutdown(shutdown)
-        .await
-        .context("serving HTTP");
+    let (stop_http, http_stopped) = tokio::sync::oneshot::channel::<()>();
+    let http = axum::serve(listener, router(state.clone(), &config.web_dist))
+        .with_graceful_shutdown(async move {
+            http_stopped.await.ok();
+        })
+        .into_future();
+    tokio::pin!(http);
+    let early = tokio::select! {
+        result = &mut http => Some(result),
+        () = shutdown => None,
+    };
     if let Some(task) = background {
         task.abort();
     }
-    result
+    let result = match early {
+        Some(result) => result,
+        None => {
+            tracing::info!("shutting down");
+            stop_http.send(()).ok();
+            let (result, ()) =
+                tokio::join!(http, sync::finish_or_interrupt(&state, SYNC_SHUTDOWN_GRACE));
+            result
+        }
+    };
+    state.db.close().await;
+    result.context("serving HTTP")
 }

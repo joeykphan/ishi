@@ -49,3 +49,4 @@ These endpoints take no auth.
 - `POST /_admin/transactions` adds a transaction and returns it with status 201. The body is `{"account_id", "amount", "description", "date"?, "status"?, "category"?, "counterparty"?}`. `amount` uses Teller's sign for that account, so `"-12.50"` is a purchase on checking and `"12.50"` is a purchase on a card. `date` defaults to today and `status` (`"pending"` or `"posted"`) defaults to `"posted"`.
 - `POST /_admin/transactions/{id}/post` replaces a pending transaction with a posted copy under a new id and returns the new transaction with status 201. It returns 409 when the transaction is not pending.
 - `POST /_admin/enrollments/{token}/disconnect` makes every later request with that token fail as a disconnected enrollment. It returns 204.
+- `POST /_admin/delay` with `{"ms": 500}` makes every later `GET /accounts` wait that long before it answers, so a test can catch a sync in progress. It returns 204.

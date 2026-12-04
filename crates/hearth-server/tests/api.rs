@@ -13,6 +13,8 @@ struct Harness {
     root: String,
     client: reqwest::Client,
     fake: fake_teller::Running,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    server: tokio::task::JoinHandle<anyhow::Result<()>>,
     _dir: tempfile::TempDir,
 }
 
@@ -44,18 +46,64 @@ impl Harness {
             teller_identity: None,
             sync_interval: None,
         };
-        tokio::spawn(async move {
-            hearth_server::serve(&config, listener, std::future::pending())
-                .await
-                .unwrap()
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            hearth_server::serve(&config, listener, async move {
+                stopped.await.ok();
+            })
+            .await
         });
         Harness {
             api: format!("http://{addr}/api"),
             root: format!("http://{addr}"),
             client: new_client(),
             fake,
+            stop: Some(stop),
+            server,
             _dir: dir,
         }
+    }
+
+    /// Sends the shutdown signal and waits for `serve` to return.
+    async fn shut_down(&mut self) -> std::time::Duration {
+        let started = std::time::Instant::now();
+        self.stop.take().unwrap().send(()).unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(20), &mut self.server)
+            .await
+            .expect("serve returns after shutdown")
+            .unwrap()
+            .unwrap();
+        started.elapsed()
+    }
+
+    /// Starts a sync whose first Teller call waits `delay_ms`, and returns once
+    /// the server reports that sync running.
+    async fn start_slow_sync(&self, delay_ms: u64) -> tokio::task::JoinHandle<Value> {
+        self.admin("/_admin/delay", json!({"ms": delay_ms})).await;
+        let client = self.client.clone();
+        let url = format!("{}/sync", self.api);
+        let first = tokio::spawn(async move {
+            client
+                .post(url)
+                .send()
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
+        });
+        // Give the first request time to start the sync, so the check below
+        // finds it running instead of starting a second one.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let run = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            self.call(Method::POST, "/sync", None),
+        )
+        .await
+        .expect("a running sync answers at once")
+        .1;
+        assert_eq!(run["outcome"], "running", "{run}");
+        first
     }
 
     async fn call_with(
@@ -1182,6 +1230,41 @@ async fn dashboard_totals_match_transactions() {
     let recent = dash["recent"].as_array().unwrap();
     assert_eq!(recent.len(), txs.len().min(10));
     assert_eq!(recent.as_slice(), &txs[..recent.len()]);
+}
+
+#[tokio::test]
+async fn shutdown_lets_a_running_sync_finish() {
+    let mut h = Harness::start().await;
+    h.setup().await;
+    h.link(
+        fake_teller::ALEX_TOKEN,
+        fake_teller::ALEX_ENROLLMENT,
+        "Maple Credit Union",
+    )
+    .await;
+    let sync = h.start_slow_sync(1_500).await;
+    h.shut_down().await;
+    let run = sync.await.unwrap();
+    assert_eq!(run["outcome"], "ok", "{run}");
+    assert!(run["added"].as_u64().unwrap() > 50);
+}
+
+#[tokio::test]
+async fn shutdown_marks_a_stuck_sync_interrupted() {
+    let mut h = Harness::start().await;
+    h.setup().await;
+    h.link(
+        fake_teller::ALEX_TOKEN,
+        fake_teller::ALEX_ENROLLMENT,
+        "Maple Credit Union",
+    )
+    .await;
+    let sync = h.start_slow_sync(60_000).await;
+    let took = h.shut_down().await;
+    assert!(took < std::time::Duration::from_secs(10), "{took:?}");
+    let run = sync.await.unwrap();
+    assert_eq!(run["outcome"], "interrupted", "{run}");
+    assert!(run["finished_at"].is_string());
 }
 
 #[tokio::test]

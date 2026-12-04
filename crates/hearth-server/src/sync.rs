@@ -121,6 +121,42 @@ pub(crate) async fn trigger(state: &AppState) -> anyhow::Result<SyncRun> {
     load_run(&state.db, run).await
 }
 
+/// Waits up to `grace` for a running sync to finish. A sync still running after
+/// that is marked `interrupted` and aborted. Aborting drops its open database
+/// transaction, which rolls back, so the next sync starts from committed rows.
+/// Holds the sync slot throughout, so no new sync starts meanwhile.
+pub(crate) async fn finish_or_interrupt(state: &AppState, grace: Duration) {
+    let mut slot = state.sync_slot.lock().await;
+    let Some(current) = slot.as_mut() else {
+        return;
+    };
+    if current.task.is_finished() {
+        return;
+    }
+    tracing::info!(
+        run = current.run.0,
+        "waiting for the running sync to finish"
+    );
+    if tokio::time::timeout(grace, &mut current.task).await.is_ok() {
+        return;
+    }
+    tracing::warn!(
+        run = current.run.0,
+        "sync still running at shutdown; marking it interrupted"
+    );
+    let marked = sqlx::query(
+        "UPDATE sync_runs SET outcome = 'interrupted', finished_at = ? WHERE id = ? AND outcome = 'running'",
+    )
+    .bind(Utc::now())
+    .bind(current.run.0)
+    .execute(&state.db)
+    .await;
+    current.task.abort();
+    if let Err(err) = marked {
+        tracing::error!(error = %err, run = current.run.0, "cannot mark the sync interrupted");
+    }
+}
+
 /// Syncs every `every`, starting now. The caller owns the handle and aborts it on shutdown.
 pub(crate) fn spawn_background(state: AppState, every: Duration) -> JoinHandle<()> {
     tokio::spawn(async move {

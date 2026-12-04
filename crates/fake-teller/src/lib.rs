@@ -9,6 +9,7 @@ mod fixtures;
 mod model;
 
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -39,6 +40,8 @@ struct FakeState {
     enrollments: Vec<Enrollment>,
     transactions: Vec<Transaction>,
     next_id: u64,
+    /// How long `GET /accounts` waits before it answers.
+    accounts_delay: Duration,
 }
 
 impl FakeState {
@@ -77,6 +80,7 @@ pub fn router(today: NaiveDate) -> Router {
         enrollments,
         transactions,
         next_id: 1,
+        accounts_delay: Duration::ZERO,
     }));
     Router::new()
         .route("/accounts", get(list_accounts))
@@ -88,6 +92,7 @@ pub fn router(today: NaiveDate) -> Router {
             "/_admin/enrollments/{token}/disconnect",
             post(admin_disconnect),
         )
+        .route("/_admin/delay", post(admin_delay))
         .with_state(state)
 }
 
@@ -183,8 +188,10 @@ fn owned_account<'a>(
         .ok_or_else(|| error(StatusCode::NOT_FOUND, "not_found", "Account not found."))
 }
 
-async fn list_accounts(State(state): State<Shared>, headers: HeaderMap) -> Response {
-    let state = lock(&state);
+async fn list_accounts(State(shared): State<Shared>, headers: HeaderMap) -> Response {
+    let delay = lock(&shared).accounts_delay;
+    tokio::time::sleep(delay).await;
+    let state = lock(&shared);
     let enrollment = match authorize(&state, &headers) {
         Ok(e) => e,
         Err(resp) => return resp,
@@ -376,6 +383,18 @@ async fn admin_disconnect(State(state): State<Shared>, Path(token): Path<String>
         }
         None => error(StatusCode::NOT_FOUND, "not_found", "Unknown token."),
     }
+}
+
+/// Body of `POST /_admin/delay`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AdminDelay {
+    ms: u64,
+}
+
+async fn admin_delay(State(state): State<Shared>, Json(body): Json<AdminDelay>) -> StatusCode {
+    lock(&state).accounts_delay = Duration::from_millis(body.ms);
+    StatusCode::NO_CONTENT
 }
 
 #[cfg(test)]
