@@ -196,7 +196,7 @@ The backend differs from the sections above in these ways. Each entry is the sma
 
 - `Categorization` carries the category inside each variant, so an uncategorized transaction cannot hold a category. The API `Transaction` returns both `category` and `categorization`. The schema enforces the same rule with CHECK constraints.
 - Rule amount bounds compare against the absolute amount, so "$10 to $50" reads the same for purchases and refunds. Negative bounds, `amount_min > amount_max`, and empty patterns are rejected. Matching ignores case. `RuleMatch` is `{"type": "merchant_equals", "value": "..."}` on the wire.
-- The classifier abstains when none of a transaction's features appeared in training. Otherwise an unknown merchant would get the most common category from the prior alone.
+- The classifier abstains until it has seen at least two categories, and it abstains when none of a transaction's features appeared in training. With one category every posterior is 1.0, so a utility bill that shared the token "web" with the rent was labeled rent. Without the feature check an unknown merchant would get the most common category from the prior alone.
 
 ### Budget math
 

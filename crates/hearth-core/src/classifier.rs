@@ -71,15 +71,20 @@ impl Classifier {
     }
 
     /// The most likely category, or `None` when the model has nothing to go on:
-    /// no training data, or no feature of `tx` seen in training. Without the second
-    /// check an unknown merchant would get the most common category from the prior alone.
+    /// fewer than two categories trained, or no feature of `tx` seen in training.
+    /// With one category every posterior is 1.0, so a single shared token such as
+    /// "web" would label a utility bill as rent. Without the feature check an
+    /// unknown merchant would get the most common category from the prior alone.
     #[must_use]
     pub fn predict(&self, tx: &TxDetails) -> Option<Prediction> {
+        if self.classes.len() < 2 {
+            return None;
+        }
         let known: Vec<String> = features(tx)
             .into_iter()
             .filter(|t| self.vocab.contains(t))
             .collect();
-        if known.is_empty() || self.docs == 0 {
+        if known.is_empty() {
             return None;
         }
         let vocab = f64::from(u32::try_from(self.vocab.len()).unwrap_or(u32::MAX));
@@ -208,6 +213,18 @@ mod tests {
         assert_eq!(
             train(&examples).predict(&tx("Zuni Cafe", "ZUNI CAFE")),
             None
+        );
+    }
+
+    #[test]
+    fn abstains_until_two_categories_are_trained() {
+        let rent = tx("Parkside Apartments", "PARKSIDE APTS RENT WEB PMT");
+        let model = train(&[(rent, CategoryId(9))]);
+        let utility = tx("PG&E", "PGANDE WEB ONLINE");
+        assert_eq!(model.predict(&utility), None);
+        assert_eq!(
+            categorize(&utility, Categorization::Uncategorized, &[], &model),
+            Categorization::Uncategorized
         );
     }
 
