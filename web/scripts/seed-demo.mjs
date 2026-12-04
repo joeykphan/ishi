@@ -1,6 +1,9 @@
 // Seeds a fresh Hearth server, backed by fake-teller, with a two-person household:
-// Alex links token_alex, Sam links token_sam, most merchants get an "always" rule,
-// and this month's budget takes the suggested amounts. A few merchants stay in review.
+// Alex links token_alex and Sam links token_sam. The first sync categorizes most
+// transactions from the bank's labels and pairs card payments and transfers on its
+// own. One "always" rule files Netflix under Subscriptions instead of Entertainment,
+// and this month's budget takes the suggested amounts. Venmo payments and checks
+// stay in review.
 //
 //   BASE_URL=http://127.0.0.1:8080 node scripts/seed-demo.mjs
 
@@ -12,23 +15,7 @@ export const people = {
 };
 
 const rules = {
-  "Acme Corp": "Paycheck",
-  Globex: "Paycheck",
-  "Parkside Apartments": "Rent & Mortgage",
-  "PG&E": "Utilities",
-  Comcast: "Utilities",
-  "PAYMENT TO CASH REWARDS VISA": "Credit Card Payment",
-  "PAYMENT THANK YOU": "Credit Card Payment",
-  "PAYMENT TO TRAVEL CARD": "Credit Card Payment",
-  "PAYMENT RECEIVED": "Credit Card Payment",
-  Safeway: "Groceries",
-  "Trader Joe's": "Groceries",
-  Starbucks: "Dining",
-  Shell: "Transportation",
-  Uber: "Transportation",
   Netflix: "Subscriptions",
-  Spotify: "Subscriptions",
-  "Fitness SF": "Fitness",
 };
 
 const account = ({ name, email, password }) => ({ name, email, password });
