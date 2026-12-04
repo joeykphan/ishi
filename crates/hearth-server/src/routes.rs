@@ -469,7 +469,7 @@ pub(crate) async fn delete_category(
     let mut tx = state.db.begin().await?;
     sqlx::query(
         "UPDATE transactions SET categorization = 'uncategorized', category_id = NULL, categorized_by = NULL, \
-         rule_id = NULL, confidence = NULL WHERE category_id = ?",
+         rule_id = NULL, confidence = NULL, transfer_id = NULL WHERE category_id = ?",
     )
     .bind(id)
     .execute(&mut *tx)

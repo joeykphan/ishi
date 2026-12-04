@@ -2,6 +2,7 @@
 import type { CategoryId } from "./CategoryId";
 import type { Confidence } from "./Confidence";
 import type { RuleId } from "./RuleId";
+import type { TransactionId } from "./TransactionId";
 import type { UserId } from "./UserId";
 
 /**
@@ -9,6 +10,6 @@ import type { UserId } from "./UserId";
  *
  * The category lives inside the variants so that an uncategorized transaction
  * cannot carry a category and a categorized one cannot lack one.
- * `Manual` is never overwritten by sync, rules, or the classifier.
+ * `Manual` is never overwritten by sync, rules, transfer detection, or the classifier.
  */
-export type Categorization = { "kind": "uncategorized" } | { "kind": "manual", category: CategoryId, by: UserId, } | { "kind": "rule", category: CategoryId, rule: RuleId, } | { "kind": "model", category: CategoryId, confidence: Confidence, } | { "kind": "provider", category: CategoryId, };
+export type Categorization = { "kind": "uncategorized" } | { "kind": "manual", category: CategoryId, by: UserId, } | { "kind": "rule", category: CategoryId, rule: RuleId, } | { "kind": "model", category: CategoryId, confidence: Confidence, } | { "kind": "provider", category: CategoryId, } | { "kind": "transfer", category: CategoryId, counterpart: TransactionId, };

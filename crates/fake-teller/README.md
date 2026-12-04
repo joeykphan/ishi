@@ -23,7 +23,7 @@ Authenticate with HTTP basic auth. The access token is the username and the pass
 | `token_alex` | `enr_alex` | Maple Credit Union | `acc_alex_checking` (checking, last four 1234), `acc_alex_card` (credit card, last four 9876) |
 | `token_sam` | `enr_sam` | Harbor Bank | `acc_sam_checking` (checking, last four 5678), `acc_sam_card` (credit card, last four 4321) |
 
-The fixtures cover the 90 days that end today. They include paychecks, rent, utilities, card payments, groceries, dining, fuel, rides, subscriptions, and shopping. Card transactions from today and yesterday are pending. Each transaction is keyed by its calendar date, so a given day always produces the same ids and amounts.
+The fixtures cover the 90 days that end today. They include paychecks, rent, utilities, card payments, a monthly transfer from Alex to Sam that lands a day later, Venmo payments, checks, groceries, dining, fuel, rides, subscriptions, and shopping. Card transactions from today and yesterday are pending. Each transaction is keyed by its calendar date, so a given day always produces the same ids and amounts.
 
 ## Teller endpoints
 

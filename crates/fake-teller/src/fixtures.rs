@@ -310,6 +310,43 @@ const PATTERNS: &[Pattern] = &[
         cadence: Cadence::Monthly(5),
         cents: (-4_900, -4_900),
     },
+    // Added after the list above, so earlier fixture ids keep their index.
+    Pattern {
+        account: ALEX_CHECKING,
+        counterparty: None,
+        description: "ONLINE TRANSFER TO HARBOR BANK XXXX5678",
+        category: "general",
+        kind: "transfer",
+        cadence: Cadence::Monthly(25),
+        cents: (-50_000, -50_000),
+    },
+    Pattern {
+        account: SAM_CHECKING,
+        counterparty: None,
+        description: "TRANSFER FROM MAPLE CREDIT UNION",
+        category: "general",
+        kind: "transfer",
+        cadence: Cadence::Monthly(26),
+        cents: (50_000, 50_000),
+    },
+    Pattern {
+        account: ALEX_CHECKING,
+        counterparty: Some("Venmo"),
+        description: "VENMO *JORDAN LEE",
+        category: "general",
+        kind: "ach",
+        cadence: Cadence::Every(15, 4),
+        cents: (-6_000, -1_500),
+    },
+    Pattern {
+        account: SAM_CHECKING,
+        counterparty: None,
+        description: "CHECK PAID",
+        category: "general",
+        kind: "check",
+        cadence: Cadence::Monthly(9),
+        cents: (-15_000, -15_000),
+    },
 ];
 
 fn splitmix(mut x: u64) -> u64 {

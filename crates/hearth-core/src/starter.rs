@@ -88,6 +88,15 @@ pub fn starter_for_bank_category(value: &str) -> Option<StarterCategory> {
         .and_then(|(_, starter)| *starter)
 }
 
+/// What a detected transfer pays for, which picks its category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferKind {
+    /// One half is on a credit card.
+    CardPayment,
+    /// Money moved between two depository accounts.
+    BetweenAccounts,
+}
+
 /// The household's category id for each starter category it still has.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Starters(HashMap<StarterCategory, CategoryId>);
@@ -103,6 +112,24 @@ impl Starters {
     #[must_use]
     pub fn get(&self, starter: StarterCategory) -> Option<CategoryId> {
         self.0.get(&starter).copied()
+    }
+
+    /// The category for a detected transfer: Credit Card Payment for a card
+    /// payment and Transfer otherwise. Either one stands in when the other was
+    /// deleted or archived. `None` when the household has neither.
+    #[must_use]
+    pub fn for_transfer(&self, kind: TransferKind) -> Option<CategoryId> {
+        let (first, second) = match kind {
+            TransferKind::CardPayment => (
+                StarterCategory::CreditCardPayment,
+                StarterCategory::Transfer,
+            ),
+            TransferKind::BetweenAccounts => (
+                StarterCategory::Transfer,
+                StarterCategory::CreditCardPayment,
+            ),
+        };
+        self.get(first).or_else(|| self.get(second))
     }
 
     /// The category that a bank's own label fills in, if the table maps it.
@@ -127,6 +154,35 @@ mod tests {
     }
 
     #[test]
+    fn transfers_fall_back_to_the_other_transfer_category() {
+        let both: Starters = [
+            (StarterCategory::CreditCardPayment, CategoryId(13)),
+            (StarterCategory::Transfer, CategoryId(14)),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            both.for_transfer(TransferKind::CardPayment),
+            Some(CategoryId(13))
+        );
+        assert_eq!(
+            both.for_transfer(TransferKind::BetweenAccounts),
+            Some(CategoryId(14))
+        );
+        let one: Starters = [(StarterCategory::Transfer, CategoryId(14))]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            one.for_transfer(TransferKind::CardPayment),
+            Some(CategoryId(14))
+        );
+        assert_eq!(
+            Starters::default().for_transfer(TransferKind::CardPayment),
+            None
+        );
+    }
+
+    #[test]
     fn maps_bank_categories_to_the_household_ids() {
         let starters: Starters = [
             (StarterCategory::Groceries, CategoryId(2)),
@@ -137,7 +193,11 @@ mod tests {
         assert_eq!(starters.for_bank_category("groceries"), Some(CategoryId(2)));
         assert_eq!(starters.for_bank_category(" Fuel "), Some(CategoryId(4)));
         assert_eq!(starters.for_bank_category("transport"), Some(CategoryId(4)));
-        assert_eq!(starters.for_bank_category("dining"), None, "deleted starter");
+        assert_eq!(
+            starters.for_bank_category("dining"),
+            None,
+            "deleted starter"
+        );
         assert_eq!(starters.for_bank_category("general"), None, "too broad");
         assert_eq!(starters.for_bank_category("crypto"), None, "unknown value");
     }

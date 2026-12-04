@@ -4,11 +4,13 @@
 //! becomes a domain value. The schema's CHECK constraints make these parses
 //! infallible in practice, so a failure surfaces as a decode error.
 
+use std::collections::{HashMap, HashSet};
+
 use chrono::NaiveDate;
 use hearth_core::{
     AccountId, AmountRange, Categorization, CategoryId, Classifier, Confidence, Money, Pattern,
-    Rule, RuleId, RuleMatch, StarterCategory, Starters, TransactionId, TxDetails, TxStatus, UserId,
-    categorize,
+    Rule, RuleId, RuleMatch, StarterCategory, Starters, TransactionId, TransferCandidate,
+    TransferKind, TxDetails, TxStatus, UserId, categorize, pair_transfers,
 };
 use sqlx::{FromRow, SqliteConnection};
 
@@ -21,7 +23,7 @@ fn corrupt(what: String) -> sqlx::Error {
 
 /// Columns every transaction query selects. Use with `FROM transactions t`.
 pub(crate) const TX_COLUMNS: &str = "t.id, t.account_id, t.date, t.amount, t.status, t.merchant, t.description, \
-     t.provider_category, t.categorization, t.category_id, t.categorized_by, t.rule_id, t.confidence";
+     t.provider_category, t.categorization, t.category_id, t.categorized_by, t.rule_id, t.confidence, t.transfer_id";
 
 #[derive(Debug, FromRow)]
 pub(crate) struct TxRow {
@@ -38,6 +40,7 @@ pub(crate) struct TxRow {
     pub categorized_by: Option<i64>,
     pub rule_id: Option<i64>,
     pub confidence: Option<f64>,
+    pub transfer_id: Option<i64>,
 }
 
 pub(crate) fn status_str(status: TxStatus) -> &'static str {
@@ -84,6 +87,10 @@ impl TxRow {
                 rule: RuleId(self.rule_id.ok_or_else(bad)?),
             },
             ("provider", Some(category)) => Categorization::Provider { category },
+            ("transfer", Some(category)) => Categorization::Transfer {
+                category,
+                counterpart: TransactionId(self.transfer_id.ok_or_else(bad)?),
+            },
             ("model", Some(category)) => {
                 #[expect(clippy::cast_possible_truncation, reason = "stored from an f32")]
                 let p = self.confidence.ok_or_else(bad)? as f32;
@@ -105,7 +112,8 @@ impl TxRow {
             Categorization::Manual { .. }
             | Categorization::Rule { .. }
             | Categorization::Model { .. }
-            | Categorization::Provider { .. } => None,
+            | Categorization::Provider { .. }
+            | Categorization::Transfer { .. } => None,
         };
         Ok(Transaction {
             id: TransactionId(self.id),
@@ -130,6 +138,7 @@ pub(crate) struct CategorizationColumns {
     pub by: Option<i64>,
     pub rule: Option<i64>,
     pub confidence: Option<f64>,
+    pub transfer: Option<i64>,
 }
 
 impl From<Categorization> for CategorizationColumns {
@@ -140,6 +149,7 @@ impl From<Categorization> for CategorizationColumns {
             by: None,
             rule: None,
             confidence: None,
+            transfer: None,
         };
         match c {
             Categorization::Uncategorized => none,
@@ -169,6 +179,15 @@ impl From<Categorization> for CategorizationColumns {
                 category: Some(category.0),
                 ..none
             },
+            Categorization::Transfer {
+                category,
+                counterpart,
+            } => CategorizationColumns {
+                kind: "transfer",
+                category: Some(category.0),
+                transfer: Some(counterpart.0),
+                ..none
+            },
         }
     }
 }
@@ -185,14 +204,15 @@ pub(crate) async fn set_categorization(
     let cols = CategorizationColumns::from(c);
     let expected = expected.map(|e| CategorizationColumns::from(e).kind);
     let done = sqlx::query(
-        "UPDATE transactions SET categorization = ?, category_id = ?, categorized_by = ?, rule_id = ?, confidence = ? \
-         WHERE id = ? AND (? IS NULL OR categorization = ?)",
+        "UPDATE transactions SET categorization = ?, category_id = ?, categorized_by = ?, rule_id = ?, confidence = ?, \
+         transfer_id = ? WHERE id = ? AND (? IS NULL OR categorization = ?)",
     )
     .bind(cols.kind)
     .bind(cols.category)
     .bind(cols.by)
     .bind(cols.rule)
     .bind(cols.confidence)
+    .bind(cols.transfer)
     .bind(id.0)
     .bind(expected)
     .bind(expected)
@@ -283,11 +303,65 @@ async fn load_starters(conn: &mut SqliteConnection) -> sqlx::Result<Starters> {
         .collect()
 }
 
-/// Rebuilds the classifier from `Manual` and `Rule` labels, then categorizes every
-/// `Uncategorized` and `Provider` transaction, so a rule or a newly confident
-/// classifier replaces the bank's label. A `Model` row moves to a rule that now
-/// matches it, because a rule outranks the model, but is never re-predicted. Runs
-/// at startup, after sync, and after any change to rules, categories, or manual
+/// Pairs transfers between household accounts among every transaction not set
+/// by hand. Returns each paired transaction's `Transfer` categorization.
+async fn detect_transfers(
+    conn: &mut SqliteConnection,
+    rows: &[TxRow],
+    starters: &Starters,
+) -> sqlx::Result<HashMap<i64, Categorization>> {
+    let cards: HashSet<i64> = sqlx::query_scalar("SELECT id FROM accounts WHERE type = 'credit'")
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .collect();
+    let candidates: Vec<TransferCandidate> = rows
+        .iter()
+        .map(|r| TransferCandidate {
+            id: TransactionId(r.id),
+            account: AccountId(r.account_id),
+            date: r.date,
+            amount: Money(r.amount),
+        })
+        .collect();
+    let account_of: HashMap<TransactionId, i64> =
+        candidates.iter().map(|c| (c.id, c.account.0)).collect();
+    let mut out = HashMap::new();
+    for pair in pair_transfers(&candidates) {
+        let on_card = [pair.outflow, pair.inflow]
+            .iter()
+            .any(|id| account_of.get(id).is_some_and(|a| cards.contains(a)));
+        let kind = if on_card {
+            TransferKind::CardPayment
+        } else {
+            TransferKind::BetweenAccounts
+        };
+        let Some(category) = starters.for_transfer(kind) else {
+            continue;
+        };
+        for (id, counterpart) in [(pair.outflow, pair.inflow), (pair.inflow, pair.outflow)] {
+            out.insert(
+                id.0,
+                Categorization::Transfer {
+                    category,
+                    counterpart,
+                },
+            );
+        }
+    }
+    Ok(out)
+}
+
+/// Rebuilds the classifier and brings every transaction not set by hand up to date.
+///
+/// The classifier trains on `Manual` and `Rule` labels. Transfer detection then
+/// runs over every row not set by hand, and each paired row becomes `Transfer`.
+/// Every other `Uncategorized`, `Provider`, or no longer paired `Transfer` row
+/// is categorized again, so a rule or a newly confident classifier replaces the
+/// bank's label. A `Model` row moves to a rule that now matches it, because a
+/// rule outranks the model, but is never re-predicted. The pass reads only the
+/// current rows, so running it twice changes nothing the second time. It runs at
+/// startup, after sync, and after any change to rules, categories, or manual
 /// categories.
 pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
     let _serial = state.recategorize.lock().await;
@@ -314,29 +388,41 @@ pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
     let model = Classifier::train(examples.iter().map(|(d, c)| (d, *c)));
 
     let queue: Vec<TxRow> = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization IN ('uncategorized', 'model', 'provider')"
+        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization <> 'manual'"
     ))
     .fetch_all(&mut *conn)
     .await?;
+    let transfers = detect_transfers(&mut conn, &queue, &starters).await?;
     let no_model = Classifier::default();
     let no_starters = Starters::default();
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     for row in &queue {
         let current = row.categorization()?;
-        let decided = match current {
-            Categorization::Uncategorized | Categorization::Provider { .. } => {
-                categorize(&row.details()?, current, &rules, &model, &starters)
-            }
-            Categorization::Model { .. } => {
-                match categorize(&row.details()?, current, &rules, &no_model, &no_starters) {
-                    rule @ Categorization::Rule { .. } => rule,
-                    Categorization::Uncategorized
-                    | Categorization::Manual { .. }
-                    | Categorization::Model { .. }
-                    | Categorization::Provider { .. } => continue,
+        let decided = if let Some(transfer) = transfers.get(&row.id) {
+            *transfer
+        } else {
+            match current {
+                Categorization::Uncategorized
+                | Categorization::Provider { .. }
+                | Categorization::Transfer { .. } => categorize(
+                    &row.details()?,
+                    Categorization::Uncategorized,
+                    &rules,
+                    &model,
+                    &starters,
+                ),
+                Categorization::Model { .. } => {
+                    match categorize(&row.details()?, current, &rules, &no_model, &no_starters) {
+                        rule @ Categorization::Rule { .. } => rule,
+                        Categorization::Uncategorized
+                        | Categorization::Manual { .. }
+                        | Categorization::Model { .. }
+                        | Categorization::Provider { .. }
+                        | Categorization::Transfer { .. } => continue,
+                    }
                 }
+                Categorization::Manual { .. } | Categorization::Rule { .. } => continue,
             }
-            Categorization::Manual { .. } | Categorization::Rule { .. } => continue,
         };
         if decided != current {
             set_categorization(&mut tx, TransactionId(row.id), decided, Some(current)).await?;

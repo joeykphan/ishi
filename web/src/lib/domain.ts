@@ -52,6 +52,8 @@ export function categorizationLabel(categorization: Categorization): string {
       return `Auto, ${Math.round(categorization.confidence * 100)}% sure`;
     case "provider":
       return "From bank category";
+    case "transfer":
+      return "Transfer between your accounts";
     default: {
       const exhaustive: never = categorization;
       return exhaustive;

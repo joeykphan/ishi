@@ -417,27 +417,213 @@ async fn first_sync_fills_in_bank_categories_and_queues_only_ambiguous_rows() {
         .get(&format!("/dashboard?month={}", month_of(today())))
         .await;
     assert_eq!(dash["needs_review_count"], review.len());
-    let mut queued: Vec<&str> = review
-        .iter()
-        .map(|t| t["description"].as_str().unwrap())
-        .collect();
-    queued.sort_unstable();
-    queued.dedup();
-    assert_eq!(
-        queued,
-        [
-            "PAYMENT RECEIVED",
-            "PAYMENT THANK YOU",
-            "PAYMENT TO CASH REWARDS VISA",
-            "PAYMENT TO TRAVEL CARD"
-        ],
-        "only rows whose bank category is too broad to guess wait for review"
-    );
+    let window_start = today() - chrono::Days::new(fake_teller::HISTORY_DAYS - 1);
+    for t in &review {
+        let description = t["description"].as_str().unwrap();
+        let near_edge =
+            (date(t) - window_start).num_days() < 4 || (today() - date(t)).num_days() < 4;
+        match description {
+            "VENMO *JORDAN LEE" | "CHECK PAID" => {}
+            "ONLINE TRANSFER TO HARBOR BANK XXXX5678" | "TRANSFER FROM MAPLE CREDIT UNION" => {
+                assert!(
+                    near_edge,
+                    "a transfer half waits for review only when its partner is outside the fetched window: {t}"
+                )
+            }
+            other => panic!("{other} should not need review"),
+        }
+    }
     assert!(
         review.len() * 10 < txs.len(),
         "{} of {} need review",
         review.len(),
         txs.len()
+    );
+}
+
+/// Links both fixture households and runs the first sync.
+async fn linked_household() -> Harness {
+    let h = Harness::start().await;
+    h.setup().await;
+    h.link(
+        fake_teller::ALEX_TOKEN,
+        fake_teller::ALEX_ENROLLMENT,
+        "Maple Credit Union",
+    )
+    .await;
+    h.link(
+        fake_teller::SAM_TOKEN,
+        fake_teller::SAM_ENROLLMENT,
+        "Harbor Bank",
+    )
+    .await;
+    h.sync().await;
+    h
+}
+
+fn by_id(txs: &[Value], id: &Value) -> Value {
+    txs.iter().find(|t| &t["id"] == id).unwrap().clone()
+}
+
+#[tokio::test]
+async fn card_payments_and_moves_between_spouses_are_transfers() {
+    let h = linked_household().await;
+    let txs = h.all_transactions("").await;
+    let card_payment = h.category_id("Credit Card Payment").await;
+    let transfer = h.category_id("Transfer").await;
+
+    let payments: Vec<&Value> = txs
+        .iter()
+        .filter(|t| t["description"].as_str().unwrap().starts_with("PAYMENT"))
+        .collect();
+    assert!(payments.len() >= 4, "{payments:?}");
+    for t in payments {
+        assert_eq!(t["categorization"]["kind"], "transfer", "{t}");
+        assert_eq!(t["category"], card_payment);
+        let other = by_id(&txs, &t["categorization"]["counterpart"]);
+        assert_eq!(other["categorization"]["counterpart"], t["id"]);
+        assert_eq!(amount(&other), -amount(t));
+        assert_ne!(other["account"], t["account"]);
+    }
+
+    let sent: Vec<&Value> = txs
+        .iter()
+        .filter(|t| t["description"] == "ONLINE TRANSFER TO HARBOR BANK XXXX5678")
+        .filter(|t| date(t) < today())
+        .collect();
+    assert!(!sent.is_empty());
+    for t in sent {
+        assert_eq!(t["category"], transfer, "{t}");
+        let other = by_id(&txs, &t["categorization"]["counterpart"]);
+        assert_eq!(other["description"], "TRANSFER FROM MAPLE CREDIT UNION");
+        assert_eq!((date(&other) - date(t)).num_days(), 1);
+    }
+}
+
+#[tokio::test]
+async fn dashboard_spent_excludes_card_payments() {
+    let h = linked_household().await;
+    let month = month_of(today());
+    let before = h.get(&format!("/dashboard?month={month}")).await;
+
+    // Alex pays $123.45 toward the card from checking. Teller signs a card payment negative.
+    h.admin(
+        "/_admin/transactions",
+        json!({"account_id": fake_teller::ALEX_CHECKING, "amount": "-123.45", "description": "PAYMENT TO CASH REWARDS VISA", "category": "loan"}),
+    )
+    .await;
+    h.admin(
+        "/_admin/transactions",
+        json!({"account_id": fake_teller::ALEX_CARD, "amount": "-123.45", "description": "PAYMENT THANK YOU", "category": "loan"}),
+    )
+    .await;
+    h.sync().await;
+    let after = h.get(&format!("/dashboard?month={month}")).await;
+    assert_eq!(after["spent"], before["spent"]);
+    assert_eq!(after["needs_review_count"], before["needs_review_count"]);
+
+    // Last month holds the fixtures' own card payments, and none of them count.
+    let last = month_of(prev_month(today()));
+    let dash = h.get(&format!("/dashboard?month={last}")).await;
+    let txs = h.all_transactions(&format!("month={last}")).await;
+    let transfers: i64 = txs
+        .iter()
+        .filter(|t| t["categorization"]["kind"] == "transfer" && amount(t) < 0)
+        .map(|t| -amount(t))
+        .sum();
+    assert!(transfers >= 140_000, "fixtures pay both cards every month");
+    let expense_kinds = h.get("/categories").await;
+    let is_expense = |t: &Value| {
+        expense_kinds
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == t["category"] && c["kind"] == "expense")
+    };
+    let spent: i64 = txs
+        .iter()
+        .filter(|t| is_expense(t) || (t["category"].is_null() && amount(t) < 0))
+        .map(|t| -amount(t))
+        .sum();
+    assert_eq!(dash["spent"], spent);
+}
+
+#[tokio::test]
+async fn a_transfer_survives_its_pending_half_posting() {
+    let h = linked_household().await;
+    h.admin(
+        "/_admin/transactions",
+        json!({"account_id": fake_teller::SAM_CHECKING, "amount": "-77.10", "description": "PAYMENT TO TRAVEL CARD", "category": "loan"}),
+    )
+    .await;
+    let pending = h
+        .admin(
+            "/_admin/transactions",
+            json!({"account_id": fake_teller::SAM_CARD, "amount": "-77.10", "description": "PAYMENT RECEIVED", "category": "loan", "status": "pending"}),
+        )
+        .await;
+    h.sync().await;
+    let find = |txs: &[Value], cents: i64, status: &str| -> Value {
+        txs.iter()
+            .find(|t| amount(t) == cents && t["status"] == status)
+            .unwrap()
+            .clone()
+    };
+    let txs = h.all_transactions("q=payment").await;
+    let checking_half = find(&txs, -7_710, "posted");
+    let card_half = find(&txs, 7_710, "pending");
+    assert_eq!(
+        checking_half["categorization"]["counterpart"],
+        card_half["id"]
+    );
+
+    h.admin(
+        &format!(
+            "/_admin/transactions/{}/post",
+            pending["id"].as_str().unwrap()
+        ),
+        json!(null),
+    )
+    .await;
+    h.sync().await;
+    let txs = h.all_transactions("q=payment").await;
+    let posted = find(&txs, 7_710, "posted");
+    let checking_half = by_id(&txs, &checking_half["id"]);
+    assert_eq!(checking_half["categorization"]["counterpart"], posted["id"]);
+    assert_eq!(posted["categorization"]["counterpart"], checking_half["id"]);
+    assert!(txs.iter().all(|t| t["id"] != card_half["id"]));
+
+    let run = h.sync().await;
+    assert_eq!(
+        (&run["added"], &run["updated"], &run["removed"]),
+        (&json!(0), &json!(0), &json!(0))
+    );
+    assert_eq!(h.all_transactions("q=payment").await, txs);
+}
+
+#[tokio::test]
+async fn a_manual_category_wins_over_transfer_detection() {
+    let h = linked_household().await;
+    let shopping = h.category_id("Shopping").await;
+    let txs = h.all_transactions("q=payment%20to%20cash").await;
+    let checking_half = &txs[0];
+    let card_half_id = checking_half["categorization"]["counterpart"].clone();
+    h.ok(
+        Method::PATCH,
+        &format!("/transactions/{}", checking_half["id"]),
+        Some(json!({"category_id": shopping})),
+    )
+    .await;
+    h.sync().await;
+
+    let all = h.all_transactions("").await;
+    let checking_half = by_id(&all, &checking_half["id"]);
+    assert_eq!(checking_half["categorization"]["kind"], "manual");
+    assert_eq!(checking_half["category"], shopping);
+    let card_half = by_id(&all, &card_half_id);
+    assert_eq!(
+        card_half["categorization"]["kind"], "uncategorized",
+        "the other half has no partner left and its bank category is too broad"
     );
 }
 

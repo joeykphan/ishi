@@ -274,7 +274,7 @@ impl<'de> Deserialize<'de> for Confidence {
 ///
 /// The category lives inside the variants so that an uncategorized transaction
 /// cannot carry a category and a categorized one cannot lack one.
-/// `Manual` is never overwritten by sync, rules, or the classifier.
+/// `Manual` is never overwritten by sync, rules, transfer detection, or the classifier.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Categorization {
@@ -292,6 +292,12 @@ pub enum Categorization {
     /// Filled in from the bank's own category label when no rule matched and the
     /// classifier abstained. The classifier never trains on it.
     Provider { category: CategoryId },
+    /// One half of a transfer between two household accounts. `counterpart` is
+    /// the other half, which carries a `Transfer` pointing back.
+    Transfer {
+        category: CategoryId,
+        counterpart: TransactionId,
+    },
 }
 
 impl Categorization {
@@ -303,7 +309,8 @@ impl Categorization {
             Categorization::Manual { category, .. }
             | Categorization::Rule { category, .. }
             | Categorization::Model { category, .. }
-            | Categorization::Provider { category } => Some(category),
+            | Categorization::Provider { category }
+            | Categorization::Transfer { category, .. } => Some(category),
         }
     }
 }
