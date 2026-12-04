@@ -6,6 +6,7 @@ import { useMe } from "./api/queries";
 import { AppShell } from "./components/AppShell";
 import { ErrorState } from "./components/ui";
 import { BudgetPage } from "./pages/Budget";
+import { CategoriesPage } from "./pages/Categories";
 import { DashboardPage } from "./pages/Dashboard";
 import { LoginPage, SetupPage } from "./pages/Login";
 import { SettingsPage } from "./pages/Settings";
@@ -54,6 +55,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <DashboardPage /> },
       { path: "transactions", element: <TransactionsPage /> },
       { path: "budget", element: <BudgetPage /> },
+      { path: "categories", element: <CategoriesPage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
