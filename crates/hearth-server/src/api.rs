@@ -201,6 +201,7 @@ pub struct Transaction {
 /// `GET /api/transactions` query. Every filter is optional.
 #[derive(Debug, Default, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
 pub struct TransactionQuery {
     pub month: Option<Month>,
     pub category: Option<CategoryId>,
@@ -293,6 +294,7 @@ pub struct RuleInput {
 /// `GET /api/budget` and `GET /api/dashboard` query.
 #[derive(Debug, Default, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
 pub struct MonthQuery {
     /// Defaults to the current month.
     pub month: Option<Month>,
