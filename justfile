@@ -25,3 +25,8 @@ dev:
     VITE_TELLER_CONNECT=fake VITE_FAKE_TELLER_TOKEN="${FAKE_TELLER_TOKEN:-token_alex}" pnpm --dir web dev &
     wait
 
+# Build the release binaries and the frontend, then drive the real app in Chromium against fake-teller.
+e2e:
+    pnpm --dir web install --frozen-lockfile
+    pnpm --dir web exec playwright install chromium
+    pnpm --dir web e2e
