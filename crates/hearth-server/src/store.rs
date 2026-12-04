@@ -165,33 +165,41 @@ impl From<Categorization> for CategorizationColumns {
     }
 }
 
-/// Sets a transaction's categorization. With `only_if_uncategorized`, a row that
-/// someone categorized meanwhile is left alone. Returns whether a row changed.
+/// Sets a transaction's categorization. With `expected`, only a row that still has
+/// that kind changes, so a row someone categorized meanwhile is left alone.
+/// Returns whether a row changed.
 pub(crate) async fn set_categorization(
     conn: &mut SqliteConnection,
     id: TransactionId,
     c: Categorization,
-    only_if_uncategorized: bool,
+    expected: Option<Categorization>,
 ) -> sqlx::Result<bool> {
     let cols = CategorizationColumns::from(c);
-    let guard = if only_if_uncategorized {
-        " AND categorization = 'uncategorized'"
-    } else {
-        ""
-    };
-    let done = sqlx::query(&format!(
+    let expected = expected.map(|e| CategorizationColumns::from(e).kind);
+    let done = sqlx::query(
         "UPDATE transactions SET categorization = ?, category_id = ?, categorized_by = ?, rule_id = ?, confidence = ? \
-         WHERE id = ?{guard}"
-    ))
+         WHERE id = ? AND (? IS NULL OR categorization = ?)",
+    )
     .bind(cols.kind)
     .bind(cols.category)
     .bind(cols.by)
     .bind(cols.rule)
     .bind(cols.confidence)
     .bind(id.0)
+    .bind(expected)
+    .bind(expected)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Parses a snake_case enum stored as text.
+pub(crate) fn parse_enum<T: serde::de::DeserializeOwned>(
+    column: &str,
+    value: &str,
+) -> sqlx::Result<T> {
+    serde_json::from_value(serde_json::Value::String(value.to_owned()))
+        .map_err(|_| corrupt(format!("{column} {value:?}")))
 }
 
 #[derive(Debug, FromRow)]
@@ -251,7 +259,9 @@ pub(crate) async fn load_rules(conn: &mut SqliteConnection) -> sqlx::Result<Vec<
 }
 
 /// Rebuilds the classifier from `Manual` and `Rule` labels, then categorizes every
-/// `Uncategorized` transaction. Runs after sync, rule changes, and manual changes.
+/// `Uncategorized` transaction. A `Model` row moves to a rule that now matches it,
+/// because a rule outranks the model, but is never re-predicted. Runs at startup,
+/// after sync, and after any change to rules, categories, or manual categories.
 pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
     let _serial = state.recategorize.lock().await;
     let mut conn = state.db.acquire().await?;
@@ -276,20 +286,28 @@ pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
     let model = Classifier::train(examples.iter().map(|(d, c)| (d, *c)));
 
     let queue: Vec<TxRow> = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization = 'uncategorized'"
+        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization IN ('uncategorized', 'model')"
     ))
     .fetch_all(&mut *conn)
     .await?;
+    let rules_only = Classifier::default();
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     for row in &queue {
-        let decided = categorize(
-            &row.details()?,
-            Categorization::Uncategorized,
-            &rules,
-            &model,
-        );
-        if decided != Categorization::Uncategorized {
-            set_categorization(&mut tx, TransactionId(row.id), decided, true).await?;
+        let current = row.categorization()?;
+        let decided = match current {
+            Categorization::Uncategorized => categorize(&row.details()?, current, &rules, &model),
+            Categorization::Model { .. } => {
+                match categorize(&row.details()?, current, &rules, &rules_only) {
+                    rule @ Categorization::Rule { .. } => rule,
+                    Categorization::Uncategorized
+                    | Categorization::Manual { .. }
+                    | Categorization::Model { .. } => continue,
+                }
+            }
+            Categorization::Manual { .. } | Categorization::Rule { .. } => continue,
+        };
+        if decided != current {
+            set_categorization(&mut tx, TransactionId(row.id), decided, Some(current)).await?;
         }
     }
     tx.commit().await?;

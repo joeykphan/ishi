@@ -9,8 +9,14 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
     let config = Config::from_env().context("reading configuration")?;
-    let pool = hearth_server::db::open(&config.database_path).await?;
-    tracing::info!(db = %config.database_path.display(), "database ready");
-    pool.close().await;
-    Ok(())
+    let listener = tokio::net::TcpListener::bind(config.bind)
+        .await
+        .with_context(|| format!("binding {}", config.bind))?;
+    tracing::info!(addr = %config.bind, db = %config.database_path.display(), teller = %config.teller_base_url, "hearth listening");
+    hearth_server::serve(&config, listener, async {
+        if let Err(err) = tokio::signal::ctrl_c().await {
+            tracing::warn!(%err, "cannot listen for ctrl-c; stopping");
+        }
+    })
+    .await
 }

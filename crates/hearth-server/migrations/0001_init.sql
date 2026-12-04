@@ -8,7 +8,8 @@ CREATE TABLE users (
 CREATE TABLE sessions (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at TEXT NOT NULL
+    -- Unix seconds.
+    expires_at INTEGER NOT NULL
 );
 
 CREATE TABLE enrollments (
