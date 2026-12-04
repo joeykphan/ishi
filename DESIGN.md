@@ -103,8 +103,9 @@ pub struct BudgetLine {
 pub enum Pace { NoBudget, OnTrack, AtRisk { projected_overspend: Money }, Over }
 ```
 
-- `available(m) = available(m-1) + assigned(m) + activity(m)` for expense categories. Overspending carries forward as a negative amount, as in YNAB.
-- Pacing uses linear projection, `projected = activity / days_elapsed * days_in_month`. `AtRisk` means the projection exceeds `rollover + assigned` before the month ends, and `Over` means `available < 0`.
+- `available(m) = available(m-1) + assigned(m) + activity(m)` for expense categories. Overspending carries forward as a negative amount, as in YNAB. The envelope opens at the category's first month with a nonzero assignment, so activity before that month never rolls over.
+- `NoBudget` means nothing is assigned this month and nothing rolled over. Otherwise `Over` means `available < 0`.
+- Pacing projects the month's spending as `projected = spent_so_far + expected_remaining`. `expected_remaining` is the median, over the last 6 complete months that have data, of that month's total spending minus its spending through the same day of month. A rent paid on day 1 therefore projects no more spending after day 1. With fewer than 2 such months, pacing falls back to `spent_so_far / days_elapsed * days_in_month`, and only after day 7. Before then it reports `OnTrack`. `AtRisk` means the projection exceeds `rollover + assigned`.
 - `suggest(category, history)` returns the median of monthly spending over the last 6 complete months that have data, rounded up to the next $5. It returns nothing when fewer than 2 months have data.
 - `Alert`s are derived on read from `Pace`. Nothing stores them.
 
@@ -179,3 +180,50 @@ Stack: React 19, Vite, TanStack Query, React Router, Tailwind, and Recharts. Use
 ## Running
 
 `just dev` runs the server, fake-teller, and Vite. `just test` runs every test. For production, build one binary that embeds `web/dist`, run it on the home machine, and reach it over Tailscale.
+
+## Deviations
+
+The backend differs from the sections above in these ways. Each entry is the smallest choice that resolved a gap or conflict.
+
+### Teller
+
+- The Teller docs do not state the amount sign for each account type. The [transactions reference](https://teller.io/docs/api/account/transactions) calls `amount` "the signed amount of the transaction as a string". Its examples come from a credit account and show an ATM withdrawal as `"42.47"`, so a credit purchase is positive. The adapter keeps depository amounts as they are and negates credit amounts. It negates a credit ledger balance too, so a balance owed is negative.
+- A disconnected enrollment returns 404 with a code that starts with `enrollment.disconnected`, such as `enrollment.disconnected.user_action.mfa_required`. A missing token returns 401 and a revoked token returns 403 ([errors reference](https://teller.io/docs/api/errors)). All three mark the enrollment `Disconnected`.
+- Transactions are fetched with `count=250` and `start_date`, then paged with `from_id` until a page comes back short. Accounts with status `closed` are skipped, because Teller answers their transactions with 410.
+- The merchant is `details.counterparty.name`, or the description when Teller has no counterparty.
+
+### Domain types
+
+- `Categorization` carries the category inside each variant, so an uncategorized transaction cannot hold a category. The API `Transaction` returns both `category` and `categorization`. The schema enforces the same rule with CHECK constraints.
+- Rule amount bounds compare against the absolute amount, so "$10 to $50" reads the same for purchases and refunds. Negative bounds, `amount_min > amount_max`, and empty patterns are rejected. Matching ignores case. `RuleMatch` is `{"type": "merchant_equals", "value": "..."}` on the wire.
+- The classifier abstains when none of a transaction's features appeared in training. Otherwise an unknown merchant would get the most common category from the prior alone.
+
+### Budget math
+
+The Budget math section above now holds three changes. Rollover starts at the first month with a nonzero assignment, because 90 days of history from before budgeting began made every category `Over` on day one. `NoBudget` takes precedence over `Over`, so an unbudgeted category raises no alert. History-aware pacing replaces pure linear projection, because linear projection flagged a rent paid on day 1 as a large overspend on day 4.
+
+### Sync and categorization
+
+- `sync_runs` has one row per sync of every active enrollment, with counts and a JSON list of per-enrollment errors. Per-enrollment state lives in `enrollments.last_error`. Outcomes are `running`, `ok`, `partial`, `failed`, and `interrupted`. A run left `running` by a crash is marked `interrupted` at the next startup or the next sync.
+- `POST /api/sync` waits for the run it starts. While a run is in progress it returns that run at once.
+- Categorization runs after sync, at startup, and after any change to rules, categories, or a manual category. It categorizes `Uncategorized` rows, and it also moves a `Model` row to a rule that now matches it, because a rule outranks the model. It never re-predicts a `Model` row.
+- When a pending row with a manual category disappears and a new row in the same account has the same merchant and amount, the new row keeps the manual category.
+- `accounts` has no owner column. The owner is the enrollment's owner, joined on read.
+
+### API
+
+- `GET /api/users` returns every household member as `Me[]`.
+- `GET /api/me` and other authenticated routes return 401 with code `setup_required` while no user exists, and `unauthenticated` otherwise. A wrong password returns `invalid_credentials`.
+- Sessions last 30 days in an HttpOnly, SameSite=Lax cookie named `hearth_session`. The cookie is not marked Secure, because v1 runs over plain HTTP on Tailscale.
+- `Enrollment` adds `last_error`. `owner` on enrollments and accounts is `{id, name}`. `Account` adds `subtype` and `institution`. Enum values on the wire are snake_case, such as `"active"` and `"depository"`.
+- `GET /api/transactions` returns `{items, next_cursor}`, 100 per page, newest first. The cursor is opaque text. Every transaction has `suggested_category`, the classifier's top guess for an uncategorized row even below the threshold, and null otherwise.
+- `PATCH /api/transactions/:id` with `create_rule: true` reuses an existing plain `MerchantEquals` rule for the merchant, or inserts one ahead of every other rule.
+- `POST /api/rules` defaults `priority` to after every existing rule. `PATCH /api/rules/:id` replaces the whole rule and keeps the priority when it is omitted. `POST /api/rules/preview` returns up to 200 matches.
+- `DELETE /api/categories/:id` returns the category's transactions to review and deletes its rules and assignments. The first migration seeds 14 starter categories.
+- Budget lines add `suggested`. Totals are `{assigned, rollover, activity, available, income}`. An `Alert` is `{category, kind: "at_risk", projected_overspend}` or `{category, kind: "over", overspent}`. `PUT /api/budget/:month/:category` returns the whole `BudgetMonth`. `apply-suggestions` fills only lines with nothing assigned.
+- The dashboard reports spending as positive cents. "Spent" is expense-category outflow net of refunds, plus uncategorized outflow. `by_category` adds `available` and `pace`. With `owner`, transaction figures cover that user's accounts, while budget figures stay household-wide. `recent` is the month's 10 newest transactions, and `needs_review_count` counts every uncategorized transaction.
+- Unknown `/api` routes return the JSON error body with code `not_found`. Any other path serves `WEB_DIST`, with `index.html` as the fallback.
+
+### Configuration
+
+The server reads `BIND_ADDR` (default `127.0.0.1:8080`) and `DATABASE_PATH` (default `hearth.db`) in addition to `TELLER_BASE_URL`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`, `SYNC_INTERVAL_MINUTES`, and `WEB_DIST`. `SYNC_INTERVAL_MINUTES=0` turns off the background sync.
