@@ -163,7 +163,7 @@ export function DashboardPage() {
                 </span>
               }
             >
-              <ReviewQueue month={month} owner={owner} categories={categories.data} />
+              <ReviewQueue owner={owner} categories={categories.data} />
             </Card>
             <Card
               title="Recent transactions"

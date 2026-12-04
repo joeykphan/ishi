@@ -1,21 +1,18 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { useAccounts, useCategorize, useTransactions } from "../../api/queries";
-import type { Category, Month, TransactionId, UserId } from "../../api/generated";
+import type { Category, TransactionId, UserId } from "../../api/generated";
 import { Amount, MerchantAvatar } from "../../components/Amount";
 import { CategoryAssign } from "../../components/CategoryAssign";
 import { Icon } from "../../components/icons";
 import { Button, EmptyState, ErrorState, errorMessage, LoadingRows } from "../../components/ui";
 import { formatDay } from "../../lib/month";
 
-const VISIBLE = 5;
+const PAGE = 5;
 
 export function ReviewQueue({
-  month,
   owner,
   categories,
 }: {
-  month: Month;
   owner: UserId | undefined;
   categories: Category[];
 }) {
@@ -23,6 +20,7 @@ export function ReviewQueue({
   const queue = useTransactions({ uncategorized: true, ...ownerFilter });
   const accounts = useAccounts();
   const categorize = useCategorize();
+  const [visible, setVisible] = useState(PAGE);
   const [accepted, setAccepted] = useState<ReadonlySet<TransactionId>>(new Set());
 
   if (queue.isPending) return <LoadingRows rows={3} label="Loading review queue" />;
@@ -63,7 +61,7 @@ export function ReviewQueue({
         </p>
       )}
       <ul aria-label="Needs review" className="divide-y divide-border">
-        {items.slice(0, VISIBLE).map((tx) => {
+        {items.slice(0, visible).map((tx) => {
           const suggested =
             tx.suggested_category === null ? undefined : byId.get(tx.suggested_category);
           const account = accounts.data?.find((a) => a.id === tx.account);
@@ -105,13 +103,16 @@ export function ReviewQueue({
           );
         })}
       </ul>
-      {items.length > VISIBLE && (
-        <Link
-          to={`/transactions?month=${month}&uncategorized=1`}
+      {items.length > visible && (
+        <button
+          type="button"
           className="block px-4 pt-2 pb-1 text-xs font-medium text-accent-ink hover:underline sm:px-5"
+          onClick={() => {
+            setVisible(visible + PAGE);
+          }}
         >
-          See all {items.length} in Transactions
-        </Link>
+          Show {Math.min(PAGE, items.length - visible)} more
+        </button>
       )}
     </div>
   );
