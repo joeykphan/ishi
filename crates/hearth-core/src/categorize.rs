@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::classifier::Classifier;
+use crate::starter::Starters;
 use crate::types::{AccountId, Categorization, CategoryId, Confidence, Money, RuleId, TxDetails};
 
 /// A rule the API rejected because it could never be applied sensibly.
@@ -170,13 +171,15 @@ impl Rule {
 ///
 /// Order: a `Manual` categorization is kept, then the first matching rule by
 /// ascending priority (ties broken by id), then the classifier at or above
-/// [`crate::MODEL_THRESHOLD`], then `Uncategorized`.
+/// [`crate::MODEL_THRESHOLD`], then the starter category that the bank's own
+/// label maps to (see [`crate::BANK_CATEGORIES`]), then `Uncategorized`.
 #[must_use]
 pub fn categorize(
     tx: &TxDetails,
     current: Categorization,
     rules: &[Rule],
     model: &Classifier,
+    starters: &Starters,
 ) -> Categorization {
     if let Categorization::Manual { .. } = current {
         return current;
@@ -191,14 +194,20 @@ pub fn categorize(
             rule: rule.id,
         };
     }
-    model
+    if let Some((category, confidence)) = model
         .predict(tx)
         .and_then(|p| Confidence::new(p.probability).map(|confidence| (p.category, confidence)))
-        .map_or(Categorization::Uncategorized, |(category, confidence)| {
-            Categorization::Model {
-                category,
-                confidence,
-            }
+    {
+        return Categorization::Model {
+            category,
+            confidence,
+        };
+    }
+    tx.provider_category
+        .as_deref()
+        .and_then(|bank| starters.for_bank_category(bank))
+        .map_or(Categorization::Uncategorized, |category| {
+            Categorization::Provider { category }
         })
 }
 
@@ -250,7 +259,13 @@ mod tests {
         let model = model_that_says_dining_for_costco();
         let t = tx("Costco", -5000);
         assert!(matches!(
-            categorize(&t, Categorization::Uncategorized, &[], &model),
+            categorize(
+                &t,
+                Categorization::Uncategorized,
+                &[],
+                &model,
+                &Starters::default()
+            ),
             Categorization::Model {
                 category: DINING,
                 ..
@@ -264,7 +279,13 @@ mod tests {
             GROCERIES,
         )];
         assert_eq!(
-            categorize(&t, Categorization::Uncategorized, &rules, &model),
+            categorize(
+                &t,
+                Categorization::Uncategorized,
+                &rules,
+                &model,
+                &Starters::default()
+            ),
             Categorization::Rule {
                 category: GROCERIES,
                 rule: RuleId(7)
@@ -288,12 +309,79 @@ mod tests {
                 &tx("Costco", -100),
                 Categorization::Uncategorized,
                 &rules,
-                &Classifier::default()
+                &Classifier::default(),
+                &Starters::default()
             ),
             Categorization::Rule {
                 category: GROCERIES,
                 rule: RuleId(2)
             }
+        );
+    }
+
+    #[test]
+    fn bank_category_fills_in_after_rules_and_model() {
+        let starters: Starters = [(crate::StarterCategory::Groceries, GROCERIES)]
+            .into_iter()
+            .collect();
+        let mut market = tx("Berkeley Bowl", -4200);
+        market.provider_category = Some("groceries".to_owned());
+        assert_eq!(
+            categorize(
+                &market,
+                Categorization::Uncategorized,
+                &[],
+                &Classifier::default(),
+                &starters
+            ),
+            Categorization::Provider {
+                category: GROCERIES
+            }
+        );
+
+        let rules = [rule(
+            3,
+            0,
+            RuleMatch::MerchantEquals(pattern("Berkeley Bowl")),
+            DINING,
+        )];
+        assert!(matches!(
+            categorize(
+                &market,
+                Categorization::Uncategorized,
+                &rules,
+                &Classifier::default(),
+                &starters
+            ),
+            Categorization::Rule { .. }
+        ));
+
+        let mut costco = tx("Costco", -5000);
+        costco.provider_category = Some("groceries".to_owned());
+        assert!(matches!(
+            categorize(
+                &costco,
+                Categorization::Uncategorized,
+                &[],
+                &model_that_says_dining_for_costco(),
+                &starters
+            ),
+            Categorization::Model {
+                category: DINING,
+                ..
+            }
+        ));
+
+        market.provider_category = Some("general".to_owned());
+        assert_eq!(
+            categorize(
+                &market,
+                Categorization::Uncategorized,
+                &[],
+                &Classifier::default(),
+                &starters
+            ),
+            Categorization::Uncategorized
         );
     }
 
@@ -311,7 +399,13 @@ mod tests {
         )];
         let model = model_that_says_dining_for_costco();
         assert_eq!(
-            categorize(&tx("Costco", -100), manual, &rules, &model),
+            categorize(
+                &tx("Costco", -100),
+                manual,
+                &rules,
+                &model,
+                &Starters::default()
+            ),
             manual
         );
     }

@@ -11,4 +11,4 @@ import type { UserId } from "./UserId";
  * cannot carry a category and a categorized one cannot lack one.
  * `Manual` is never overwritten by sync, rules, or the classifier.
  */
-export type Categorization = { "kind": "uncategorized" } | { "kind": "manual", category: CategoryId, by: UserId, } | { "kind": "rule", category: CategoryId, rule: RuleId, } | { "kind": "model", category: CategoryId, confidence: Confidence, };
+export type Categorization = { "kind": "uncategorized" } | { "kind": "manual", category: CategoryId, by: UserId, } | { "kind": "rule", category: CategoryId, rule: RuleId, } | { "kind": "model", category: CategoryId, confidence: Confidence, } | { "kind": "provider", category: CategoryId, };

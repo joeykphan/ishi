@@ -120,6 +120,7 @@ mod tests {
 
     use super::*;
     use crate::categorize::categorize;
+    use crate::starter::Starters;
     use crate::types::{AccountId, Categorization, Money, TxStatus};
 
     const GROCERIES: CategoryId = CategoryId(1);
@@ -163,6 +164,7 @@ mod tests {
             Categorization::Uncategorized,
             &[],
             &train(&examples),
+            &Starters::default(),
         );
         assert_eq!(before, Categorization::Uncategorized);
 
@@ -177,6 +179,7 @@ mod tests {
             Categorization::Uncategorized,
             &[],
             &train(&examples),
+            &Starters::default(),
         );
         assert!(
             matches!(
@@ -198,7 +201,13 @@ mod tests {
         let p = model.predict(&ambiguous).unwrap();
         assert!(p.probability < MODEL_THRESHOLD, "{p:?}");
         assert_eq!(
-            categorize(&ambiguous, Categorization::Uncategorized, &[], &model),
+            categorize(
+                &ambiguous,
+                Categorization::Uncategorized,
+                &[],
+                &model,
+                &Starters::default()
+            ),
             Categorization::Uncategorized
         );
     }
@@ -223,7 +232,13 @@ mod tests {
         let utility = tx("PG&E", "PGANDE WEB ONLINE");
         assert_eq!(model.predict(&utility), None);
         assert_eq!(
-            categorize(&utility, Categorization::Uncategorized, &[], &model),
+            categorize(
+                &utility,
+                Categorization::Uncategorized,
+                &[],
+                &model,
+                &Starters::default()
+            ),
             Categorization::Uncategorized
         );
     }

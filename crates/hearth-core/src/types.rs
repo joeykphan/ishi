@@ -289,6 +289,9 @@ pub enum Categorization {
         category: CategoryId,
         confidence: Confidence,
     },
+    /// Filled in from the bank's own category label when no rule matched and the
+    /// classifier abstained. The classifier never trains on it.
+    Provider { category: CategoryId },
 }
 
 impl Categorization {
@@ -299,7 +302,8 @@ impl Categorization {
             Categorization::Uncategorized => None,
             Categorization::Manual { category, .. }
             | Categorization::Rule { category, .. }
-            | Categorization::Model { category, .. } => Some(category),
+            | Categorization::Model { category, .. }
+            | Categorization::Provider { category } => Some(category),
         }
     }
 }

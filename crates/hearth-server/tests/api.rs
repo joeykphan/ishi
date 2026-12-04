@@ -373,12 +373,108 @@ async fn link_enrollment_and_first_sync() {
         .collect();
     assert!(!paychecks.is_empty() && paychecks.iter().all(|t| amount(t) == 325_000));
     assert!(
-        txs.iter()
-            .all(|t| t["categorization"]["kind"] == "uncategorized" && t["category"].is_null())
-    );
-    assert!(
         txs.windows(2)
             .all(|w| (date(&w[0]), w[0]["id"].as_i64()) > (date(&w[1]), w[1]["id"].as_i64()))
+    );
+}
+
+#[tokio::test]
+async fn first_sync_fills_in_bank_categories_and_queues_only_ambiguous_rows() {
+    let h = Harness::start().await;
+    h.setup().await;
+    h.link(
+        fake_teller::ALEX_TOKEN,
+        fake_teller::ALEX_ENROLLMENT,
+        "Maple Credit Union",
+    )
+    .await;
+    h.link(
+        fake_teller::SAM_TOKEN,
+        fake_teller::SAM_ENROLLMENT,
+        "Harbor Bank",
+    )
+    .await;
+    h.sync().await;
+
+    let txs = h.all_transactions("").await;
+    let groceries = h.category_id("Groceries").await;
+    let rent = h.category_id("Rent & Mortgage").await;
+    let by_merchant =
+        |m: &str| -> Vec<&Value> { txs.iter().filter(|t| t["merchant"] == m).collect() };
+    assert!(
+        by_merchant("Safeway")
+            .iter()
+            .all(|t| t["categorization"] == json!({"kind": "provider", "category": groceries}))
+    );
+    assert!(
+        by_merchant("Parkside Apartments")
+            .iter()
+            .all(|t| t["category"] == rent)
+    );
+
+    let review = h.all_transactions("uncategorized=true").await;
+    let dash = h
+        .get(&format!("/dashboard?month={}", month_of(today())))
+        .await;
+    assert_eq!(dash["needs_review_count"], review.len());
+    let mut queued: Vec<&str> = review
+        .iter()
+        .map(|t| t["description"].as_str().unwrap())
+        .collect();
+    queued.sort_unstable();
+    queued.dedup();
+    assert_eq!(
+        queued,
+        [
+            "PAYMENT RECEIVED",
+            "PAYMENT THANK YOU",
+            "PAYMENT TO CASH REWARDS VISA",
+            "PAYMENT TO TRAVEL CARD"
+        ],
+        "only rows whose bank category is too broad to guess wait for review"
+    );
+    assert!(
+        review.len() * 10 < txs.len(),
+        "{} of {} need review",
+        review.len(),
+        txs.len()
+    );
+}
+
+#[tokio::test]
+async fn bank_categories_do_not_train_the_classifier_and_yield_to_rules() {
+    let h = Harness::start().await;
+    h.setup().await;
+    h.link(
+        fake_teller::ALEX_TOKEN,
+        fake_teller::ALEX_ENROLLMENT,
+        "Maple Credit Union",
+    )
+    .await;
+    h.sync().await;
+    // A new merchant with no bank category. If Provider rows trained the classifier,
+    // the word "safeway" would carry it into Groceries.
+    h.admin(
+        "/_admin/transactions",
+        json!({"account_id": fake_teller::ALEX_CARD, "amount": "8.00", "description": "SAFEWAY FUEL 14", "counterparty": "Safeway Fuel"}),
+    )
+    .await;
+    h.sync().await;
+    let fuel = h.all_transactions("q=safeway%20fuel").await;
+    assert_eq!(fuel[0]["categorization"]["kind"], "uncategorized");
+
+    let dining = h.category_id("Dining").await;
+    h.post(
+        "/rules",
+        json!({"matcher": {"type": "merchant_equals", "value": "Starbucks"}, "category": dining}),
+    )
+    .await;
+    let starbucks = h.all_transactions("q=starbucks").await;
+    assert!(
+        starbucks
+            .iter()
+            .all(|t| t["categorization"]["kind"] == "rule"),
+        "a rule replaces the bank's label"
     );
 }
 

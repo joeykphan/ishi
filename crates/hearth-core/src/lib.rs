@@ -6,6 +6,7 @@
 mod budget;
 mod categorize;
 mod classifier;
+mod starter;
 mod types;
 
 pub use budget::{
@@ -14,6 +15,7 @@ pub use budget::{
 };
 pub use categorize::{AmountRange, InvalidRule, Pattern, Rule, RuleMatch, categorize};
 pub use classifier::{Classifier, MODEL_THRESHOLD, Prediction};
+pub use starter::{BANK_CATEGORIES, StarterCategory, Starters, starter_for_bank_category};
 pub use types::{
     AccountId, Categorization, CategoryId, CategoryKind, Confidence, InvalidMonth, Money, Month,
     RuleId, TransactionId, TxDetails, TxStatus, UserId,

@@ -50,6 +50,8 @@ export function categorizationLabel(categorization: Categorization): string {
       return "Rule";
     case "model":
       return `Auto, ${Math.round(categorization.confidence * 100)}% sure`;
+    case "provider":
+      return "From bank category";
     default: {
       const exhaustive: never = categorization;
       return exhaustive;

@@ -7,7 +7,8 @@
 use chrono::NaiveDate;
 use hearth_core::{
     AccountId, AmountRange, Categorization, CategoryId, Classifier, Confidence, Money, Pattern,
-    Rule, RuleId, RuleMatch, TransactionId, TxDetails, TxStatus, UserId, categorize,
+    Rule, RuleId, RuleMatch, StarterCategory, Starters, TransactionId, TxDetails, TxStatus, UserId,
+    categorize,
 };
 use sqlx::{FromRow, SqliteConnection};
 
@@ -82,6 +83,7 @@ impl TxRow {
                 category,
                 rule: RuleId(self.rule_id.ok_or_else(bad)?),
             },
+            ("provider", Some(category)) => Categorization::Provider { category },
             ("model", Some(category)) => {
                 #[expect(clippy::cast_possible_truncation, reason = "stored from an f32")]
                 let p = self.confidence.ok_or_else(bad)? as f32;
@@ -102,7 +104,8 @@ impl TxRow {
             Categorization::Uncategorized => model.predict(&details).map(|p| p.category),
             Categorization::Manual { .. }
             | Categorization::Rule { .. }
-            | Categorization::Model { .. } => None,
+            | Categorization::Model { .. }
+            | Categorization::Provider { .. } => None,
         };
         Ok(Transaction {
             id: TransactionId(self.id),
@@ -159,6 +162,11 @@ impl From<Categorization> for CategorizationColumns {
                 kind: "model",
                 category: Some(category.0),
                 confidence: Some(f64::from(confidence.value())),
+                ..none
+            },
+            Categorization::Provider { category } => CategorizationColumns {
+                kind: "provider",
+                category: Some(category.0),
                 ..none
             },
         }
@@ -258,14 +266,34 @@ pub(crate) async fn load_rules(conn: &mut SqliteConnection) -> sqlx::Result<Vec<
     rows.into_iter().map(Rule::try_from).collect()
 }
 
+/// The household's starter categories that are not archived.
+async fn load_starters(conn: &mut SqliteConnection) -> sqlx::Result<Starters> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT starter, id FROM categories WHERE starter IS NOT NULL AND archived = 0",
+    )
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter()
+        .map(|(starter, id)| {
+            Ok((
+                parse_enum::<StarterCategory>("category starter", &starter)?,
+                CategoryId(id),
+            ))
+        })
+        .collect()
+}
+
 /// Rebuilds the classifier from `Manual` and `Rule` labels, then categorizes every
-/// `Uncategorized` transaction. A `Model` row moves to a rule that now matches it,
-/// because a rule outranks the model, but is never re-predicted. Runs at startup,
-/// after sync, and after any change to rules, categories, or manual categories.
+/// `Uncategorized` and `Provider` transaction, so a rule or a newly confident
+/// classifier replaces the bank's label. A `Model` row moves to a rule that now
+/// matches it, because a rule outranks the model, but is never re-predicted. Runs
+/// at startup, after sync, and after any change to rules, categories, or manual
+/// categories.
 pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
     let _serial = state.recategorize.lock().await;
     let mut conn = state.db.acquire().await?;
     let rules = load_rules(&mut conn).await?;
+    let starters = load_starters(&mut conn).await?;
 
     let labeled: Vec<TxRow> = sqlx::query_as(&format!(
         "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization IN ('manual', 'rule')"
@@ -286,22 +314,26 @@ pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
     let model = Classifier::train(examples.iter().map(|(d, c)| (d, *c)));
 
     let queue: Vec<TxRow> = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization IN ('uncategorized', 'model')"
+        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization IN ('uncategorized', 'model', 'provider')"
     ))
     .fetch_all(&mut *conn)
     .await?;
-    let rules_only = Classifier::default();
+    let no_model = Classifier::default();
+    let no_starters = Starters::default();
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     for row in &queue {
         let current = row.categorization()?;
         let decided = match current {
-            Categorization::Uncategorized => categorize(&row.details()?, current, &rules, &model),
+            Categorization::Uncategorized | Categorization::Provider { .. } => {
+                categorize(&row.details()?, current, &rules, &model, &starters)
+            }
             Categorization::Model { .. } => {
-                match categorize(&row.details()?, current, &rules, &rules_only) {
+                match categorize(&row.details()?, current, &rules, &no_model, &no_starters) {
                     rule @ Categorization::Rule { .. } => rule,
                     Categorization::Uncategorized
                     | Categorization::Manual { .. }
-                    | Categorization::Model { .. } => continue,
+                    | Categorization::Model { .. }
+                    | Categorization::Provider { .. } => continue,
                 }
             }
             Categorization::Manual { .. } | Categorization::Rule { .. } => continue,
