@@ -1,7 +1,4 @@
-target/
-node_modules/
-web/dist/
+/target
 *.db
-*.db-*
-.env
-*.pem
+*.db-shm
+*.db-wal
