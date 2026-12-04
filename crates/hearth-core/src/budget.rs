@@ -78,14 +78,31 @@ impl MonthEntry {
     }
 }
 
-/// The up to [`SUGGESTION_LOOKBACK_MONTHS`] months before `month` that have data.
+/// The first month that counts as complete history, given `data_start`, the
+/// first day on which every account has data. A month that starts before
+/// `data_start` holds only part of the household's spending.
+#[must_use]
+pub fn first_complete_month(data_start: NaiveDate) -> Month {
+    let month = Month::of(data_start);
+    if data_start == month.first_day() {
+        month
+    } else {
+        month.next()
+    }
+}
+
+/// The up to [`SUGGESTION_LOOKBACK_MONTHS`] complete months before `month` that
+/// have data. Months before `complete_from` do not count.
 fn lookback(
     history: &BTreeMap<Month, MonthEntry>,
     month: Month,
+    complete_from: Month,
 ) -> impl Iterator<Item = &MonthEntry> {
-    let start = (0..SUGGESTION_LOOKBACK_MONTHS).fold(month, |m, _| m.prev());
+    let start = (0..SUGGESTION_LOOKBACK_MONTHS)
+        .fold(month, |m, _| m.prev())
+        .max(complete_from);
     history
-        .range(start..month)
+        .range(start..month.max(start))
         .map(|(_, e)| e)
         .filter(|e| e.has_data())
 }
@@ -110,13 +127,15 @@ fn median(mut values: Vec<i64>) -> Option<i64> {
 /// opens at the first month with a nonzero assignment. From there every month
 /// rolls forward in full, so overspending carries forward as a negative rollover.
 /// Activity before that month never rolls over. `today` decides how much of
-/// `month` has elapsed for pacing.
+/// `month` has elapsed for pacing, and pacing learns only from months at or
+/// after `complete_from` (see [`first_complete_month`]).
 #[must_use]
 pub fn budget_line(
     category: CategoryId,
     month: Month,
     history: &BTreeMap<Month, MonthEntry>,
     today: NaiveDate,
+    complete_from: Month,
 ) -> BudgetLine {
     let opened = history
         .iter()
@@ -137,7 +156,14 @@ pub fn budget_line(
     } else if available < Money::ZERO {
         Pace::Over
     } else {
-        pace(rollover + assigned, activity, month, today, history)
+        pace(
+            rollover + assigned,
+            activity,
+            month,
+            today,
+            history,
+            complete_from,
+        )
     };
     BudgetLine {
         category,
@@ -164,6 +190,7 @@ fn pace(
     month: Month,
     today: NaiveDate,
     history: &BTreeMap<Month, MonthEntry>,
+    complete_from: Month,
 ) -> Pace {
     let current = Month::of(today);
     let elapsed = if month < current {
@@ -174,7 +201,7 @@ fn pace(
         today.day()
     };
     let spent = -activity.0;
-    let remaining: Vec<i64> = lookback(history, month)
+    let remaining: Vec<i64> = lookback(history, month, complete_from)
         .map(|e| e.activity_through(elapsed).0 - e.activity().0)
         .collect();
     let projected = if remaining.len() >= 2 {
@@ -243,11 +270,16 @@ impl BudgetLine {
 /// Suggests a budget for `month` from past activity.
 ///
 /// The suggestion is the median monthly spending over the last
-/// [`SUGGESTION_LOOKBACK_MONTHS`] months before `month` that have data, rounded
-/// up to the next $5. Returns `None` when fewer than two of those months have data.
+/// [`SUGGESTION_LOOKBACK_MONTHS`] complete months before `month` that have data,
+/// rounded up to the next $5. Months before `complete_from` are not complete.
+/// Returns `None` when fewer than two of those months have data.
 #[must_use]
-pub fn suggest(history: &BTreeMap<Month, MonthEntry>, month: Month) -> Option<Money> {
-    let spent: Vec<i64> = lookback(history, month)
+pub fn suggest(
+    history: &BTreeMap<Month, MonthEntry>,
+    month: Month,
+    complete_from: Month,
+) -> Option<Money> {
+    let spent: Vec<i64> = lookback(history, month, complete_from)
         .map(|e| (-e.activity().0).max(0))
         .collect();
     if spent.len() < 2 {
@@ -271,6 +303,11 @@ mod tests {
         s.parse().unwrap()
     }
 
+    /// Data that starts long ago, so every month is complete.
+    fn every_month() -> Month {
+        m("2000-01")
+    }
+
     /// An entry with `assigned` and spending on the given days.
     fn entry(assigned: i64, spending: &[(u32, i64)]) -> MonthEntry {
         let mut daily = BTreeMap::new();
@@ -290,12 +327,24 @@ mod tests {
             (m("2026-11"), entry(10_000, &[(3, -15_000)])), // 30.00 over
             (m("2026-12"), entry(10_000, &[(3, -1_000)])),
         ]);
-        let nov = budget_line(CAT, m("2026-11"), &history, day("2026-12-15"));
+        let nov = budget_line(
+            CAT,
+            m("2026-11"),
+            &history,
+            day("2026-12-15"),
+            every_month(),
+        );
         assert_eq!(nov.rollover, Money(2_000));
         assert_eq!(nov.available, Money(-3_000));
         assert_eq!(nov.pace, Pace::Over);
 
-        let dec = budget_line(CAT, m("2026-12"), &history, day("2026-12-15"));
+        let dec = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-15"),
+            every_month(),
+        );
         assert_eq!(dec.rollover, Money(-3_000));
         assert_eq!(dec.available, Money(6_000));
     }
@@ -303,7 +352,13 @@ mod tests {
     #[test]
     fn months_without_entries_still_carry_forward() {
         let history = BTreeMap::from([(m("2026-08"), entry(5_000, &[]))]);
-        let dec = budget_line(CAT, m("2026-12"), &history, day("2026-12-01"));
+        let dec = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-01"),
+            every_month(),
+        );
         assert_eq!(dec.rollover, Money(5_000));
         assert_eq!(dec.available, Money(5_000));
     }
@@ -316,7 +371,13 @@ mod tests {
             (m("2026-11"), entry(240_000, &[(1, -240_000)])),
             (m("2026-12"), entry(240_000, &[(1, -240_000)])),
         ]);
-        let dec = budget_line(CAT, m("2026-12"), &history, day("2026-12-04"));
+        let dec = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-04"),
+            every_month(),
+        );
         assert_eq!(dec.rollover, Money::ZERO);
         assert_eq!(dec.available, Money::ZERO);
     }
@@ -330,7 +391,13 @@ mod tests {
             (m("2026-11"), rent(240_000)),
             (m("2026-12"), rent(240_000)),
         ]);
-        let line = budget_line(CAT, m("2026-12"), &history, day("2026-12-04"));
+        let line = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-04"),
+            every_month(),
+        );
         assert_eq!(line.pace, Pace::OnTrack);
         assert_eq!(line.alert(), None);
     }
@@ -350,7 +417,13 @@ mod tests {
             (m("2026-11"), usual()),
             (m("2026-12"), entry(40_000, &[(2, -15_000), (8, -15_000)])),
         ]);
-        let line = budget_line(CAT, m("2026-12"), &history, day("2026-12-10"));
+        let line = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-10"),
+            every_month(),
+        );
         // Rollover is 0, so the budget is $400. $300 so far plus $300 expected projects $600.
         assert_eq!(
             line.pace,
@@ -373,16 +446,34 @@ mod tests {
     fn without_history_pacing_is_linear_and_waits_a_week() {
         // $40 spent of $100. By Dec 10 that projects to $124 over 31 days.
         let history = BTreeMap::from([(m("2026-12"), entry(10_000, &[(2, -4_000)]))]);
-        let early = budget_line(CAT, m("2026-12"), &history, day("2026-12-04"));
+        let early = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-04"),
+            every_month(),
+        );
         assert_eq!(early.pace, Pace::OnTrack, "no projection before day 8");
-        let line = budget_line(CAT, m("2026-12"), &history, day("2026-12-10"));
+        let line = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-10"),
+            every_month(),
+        );
         assert_eq!(
             line.pace,
             Pace::AtRisk {
                 projected_overspend: Money(2_400)
             }
         );
-        let slower = budget_line(CAT, m("2026-12"), &history, day("2026-12-20"));
+        let slower = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-20"),
+            every_month(),
+        );
         assert_eq!(slower.pace, Pace::OnTrack);
     }
 
@@ -390,7 +481,14 @@ mod tests {
     /// twice the spending so far.
     fn linear_pace(budget: i64, spent_by_day_15: i64) -> Pace {
         let history = BTreeMap::from([(m("2026-11"), entry(budget, &[(2, -spent_by_day_15)]))]);
-        budget_line(CAT, m("2026-11"), &history, day("2026-11-15")).pace
+        budget_line(
+            CAT,
+            m("2026-11"),
+            &history,
+            day("2026-11-15"),
+            every_month(),
+        )
+        .pace
     }
 
     #[test]
@@ -422,7 +520,13 @@ mod tests {
     #[test]
     fn pacing_flags_over_when_available_is_negative() {
         let history = BTreeMap::from([(m("2026-12"), entry(10_000, &[(3, -12_500)]))]);
-        let line = budget_line(CAT, m("2026-12"), &history, day("2026-12-28"));
+        let line = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-28"),
+            every_month(),
+        );
         assert_eq!(line.pace, Pace::Over);
         assert_eq!(
             line.alert().map(|a| a.kind),
@@ -434,14 +538,26 @@ mod tests {
 
     #[test]
     fn unbudgeted_categories_have_no_budget_pace_and_no_alert() {
-        let empty = budget_line(CAT, m("2026-12"), &BTreeMap::new(), day("2026-12-10"));
+        let empty = budget_line(
+            CAT,
+            m("2026-12"),
+            &BTreeMap::new(),
+            day("2026-12-10"),
+            every_month(),
+        );
         assert_eq!(empty.pace, Pace::NoBudget);
         let spending = BTreeMap::from([(m("2026-12"), entry(0, &[(3, -5_000)]))]);
-        let line = budget_line(CAT, m("2026-12"), &spending, day("2026-12-10"));
+        let line = budget_line(
+            CAT,
+            m("2026-12"),
+            &spending,
+            day("2026-12-10"),
+            every_month(),
+        );
         assert_eq!((line.pace, line.alert()), (Pace::NoBudget, None));
         let future = BTreeMap::from([(m("2027-01"), entry(10_000, &[(1, -9_000)]))]);
         assert_eq!(
-            budget_line(CAT, m("2027-01"), &future, day("2026-12-10")).pace,
+            budget_line(CAT, m("2027-01"), &future, day("2026-12-10"), every_month()).pace,
             Pace::OnTrack
         );
     }
@@ -463,21 +579,74 @@ mod tests {
             (m("2026-12"), spent(99_900)), // the target month itself is not complete
         ]);
         // Window Jun..Nov with data: 300, 410, 412, 500, 600. Median 412 rounds up to 415.
-        assert_eq!(suggest(&history, m("2026-12")), Some(Money(41_500)));
+        assert_eq!(
+            suggest(&history, m("2026-12"), every_month()),
+            Some(Money(41_500))
+        );
     }
 
     #[test]
     fn suggestion_with_even_count_averages_the_middle_pair() {
         let history =
             BTreeMap::from([(m("2026-10"), spent(10_000)), (m("2026-11"), spent(20_000))]);
-        assert_eq!(suggest(&history, m("2026-12")), Some(Money(15_000)));
+        assert_eq!(
+            suggest(&history, m("2026-12"), every_month()),
+            Some(Money(15_000))
+        );
     }
 
     #[test]
     fn no_suggestion_with_fewer_than_two_months_of_data() {
-        assert_eq!(suggest(&BTreeMap::new(), m("2026-12")), None);
+        assert_eq!(suggest(&BTreeMap::new(), m("2026-12"), every_month()), None);
         let one = BTreeMap::from([(m("2026-11"), spent(20_000)), (m("2026-03"), spent(1_000))]);
-        assert_eq!(suggest(&one, m("2026-12")), None);
+        assert_eq!(suggest(&one, m("2026-12"), every_month()), None);
+    }
+
+    #[test]
+    fn a_month_that_starts_before_the_data_is_not_complete() {
+        assert_eq!(first_complete_month(day("2026-09-15")), m("2026-10"));
+        assert_eq!(first_complete_month(day("2026-10-01")), m("2026-10"));
+
+        // 90 days of data from Sep 15: September holds only half a month.
+        let history = BTreeMap::from([
+            (m("2026-09"), spent(10_000)),
+            (m("2026-10"), spent(40_000)),
+            (m("2026-11"), spent(50_000)),
+        ]);
+        let complete_from = first_complete_month(day("2026-09-15"));
+        // Counting September would give the median of 100, 400, and 500: $400.
+        assert_eq!(
+            suggest(&history, m("2026-12"), complete_from),
+            Some(Money(45_000))
+        );
+        let only_september =
+            BTreeMap::from([(m("2026-09"), spent(10_000)), (m("2026-10"), spent(40_000))]);
+        assert_eq!(suggest(&only_september, m("2026-12"), complete_from), None);
+    }
+
+    #[test]
+    fn pacing_ignores_a_partial_first_month() {
+        // September data starts on the 15th, so all of it lands after day 10.
+        // October and November spent $100 and $0 after day 10, a median of $50.
+        // Counting September's $300 would raise the median to $100 and flag the category.
+        let history = BTreeMap::from([
+            (m("2026-09"), entry(0, &[(20, -30_000)])),
+            (m("2026-10"), entry(0, &[(5, -10_000), (20, -10_000)])),
+            (m("2026-11"), entry(0, &[(5, -20_000)])),
+            (m("2026-12"), entry(25_000, &[(5, -20_000)])),
+        ]);
+        let complete_from = first_complete_month(day("2026-09-15"));
+        let line = budget_line(
+            CAT,
+            m("2026-12"),
+            &history,
+            day("2026-12-10"),
+            complete_from,
+        );
+        assert_eq!(line.pace, Pace::OnTrack);
+        let counting_september =
+            budget_line(CAT, m("2026-12"), &history, day("2026-12-10"), m("2026-09"));
+        assert!(matches!(counting_september.pace, Pace::AtRisk { .. }));
     }
 
     #[test]

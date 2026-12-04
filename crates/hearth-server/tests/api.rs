@@ -718,6 +718,71 @@ async fn budget_carries_overspending_forward() {
 }
 
 #[tokio::test]
+async fn suggestions_skip_the_partial_first_month() {
+    let h = Harness::start().await;
+    h.setup().await;
+    h.link(
+        fake_teller::ALEX_TOKEN,
+        fake_teller::ALEX_ENROLLMENT,
+        "Maple Credit Union",
+    )
+    .await;
+    h.link(
+        fake_teller::SAM_TOKEN,
+        fake_teller::SAM_ENROLLMENT,
+        "Harbor Bank",
+    )
+    .await;
+    h.sync().await;
+    let groceries = h.category_id("Groceries").await;
+    for merchant in ["Safeway", "Trader Joe's"] {
+        h.post("/rules", json!({"matcher": {"type": "merchant_equals", "value": merchant}, "category": groceries})).await;
+    }
+
+    // The household's data covers a month only when every account's first transaction is on or before its first day.
+    let txs = h.all_transactions("").await;
+    let mut first_by_account: BTreeMap<i64, NaiveDate> = BTreeMap::new();
+    for t in &txs {
+        let first = first_by_account
+            .entry(t["account"].as_i64().unwrap())
+            .or_insert(date(t));
+        *first = (*first).min(date(t));
+    }
+    let data_start = *first_by_account.values().max().unwrap();
+    assert!(
+        data_start.day() > 1,
+        "fixtures start mid-month: {data_start}"
+    );
+    let this = first_of_month(today());
+    let mut monthly: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+    for t in txs.iter().filter(|t| t["category"] == groceries) {
+        let month = first_of_month(date(t));
+        if month >= data_start && month < this {
+            *monthly.entry(month).or_default() -= amount(t);
+        }
+    }
+    let mut spent: Vec<i64> = monthly.into_values().collect();
+    spent.sort_unstable();
+    assert!(spent.len() >= 2, "{spent:?}");
+    let mid = spent.len() / 2;
+    let median = if spent.len() % 2 == 1 {
+        spent[mid]
+    } else {
+        (spent[mid - 1] + spent[mid] + 1) / 2
+    };
+    let expected = (median + 499) / 500 * 500;
+
+    let budget = h.get(&format!("/budget?month={}", month_of(this))).await;
+    let line = budget["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["category"] == groceries)
+        .unwrap();
+    assert_eq!(line["suggested"], expected);
+}
+
+#[tokio::test]
 async fn dashboard_totals_match_transactions() {
     let h = Harness::start().await;
     h.setup().await;

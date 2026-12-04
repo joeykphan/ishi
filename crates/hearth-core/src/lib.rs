@@ -10,7 +10,7 @@ mod types;
 
 pub use budget::{
     Alert, AlertKind, BudgetLine, MonthEntry, Pace, SUGGESTION_LOOKBACK_MONTHS, budget_line,
-    suggest,
+    first_complete_month, suggest,
 };
 pub use categorize::{AmountRange, InvalidRule, Pattern, Rule, RuleMatch, categorize};
 pub use classifier::{Classifier, MODEL_THRESHOLD, Prediction};

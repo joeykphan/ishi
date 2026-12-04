@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use axum::extract::State;
 use chrono::{Datelike, NaiveDate};
 use hearth_core::{
-    CategoryId, CategoryKind, Money, Month, MonthEntry, UserId, budget_line, suggest,
+    CategoryId, CategoryKind, Money, Month, MonthEntry, UserId, budget_line, first_complete_month,
+    suggest,
 };
 use sqlx::FromRow;
 
@@ -64,6 +65,15 @@ async fn budget_month(state: &AppState, month: Month, today: NaiveDate) -> ApiRe
         *entry.daily.entry(date.day()).or_default() += Money(sum);
     }
 
+    // Each account's history starts at its first transaction. A month counts as
+    // complete only when every account's history covers all of it.
+    let data_start: Option<NaiveDate> = sqlx::query_scalar(
+        "SELECT MAX(first) FROM (SELECT MIN(date) AS first FROM transactions GROUP BY account_id)",
+    )
+    .fetch_one(&state.db)
+    .await?;
+    let complete_from = first_complete_month(data_start.unwrap_or(today));
+
     let suggest_before = month.min(Month::of(today));
     let mut lines = Vec::new();
     let mut income = Money::ZERO;
@@ -71,8 +81,8 @@ async fn budget_month(state: &AppState, month: Month, today: NaiveDate) -> ApiRe
         match parse_enum::<CategoryKind>("category kind", &kind)? {
             CategoryKind::Expense => {
                 let history = entries.remove(&id).unwrap_or_default();
-                let line = budget_line(CategoryId(id), month, &history, today);
-                let suggested = suggest(&history, suggest_before);
+                let line = budget_line(CategoryId(id), month, &history, today, complete_from);
+                let suggested = suggest(&history, suggest_before, complete_from);
                 lines.push(BudgetLineView { line, suggested });
             }
             CategoryKind::Income => {
