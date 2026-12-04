@@ -5,6 +5,7 @@ import { ApiError } from "./api/client";
 import { useMe } from "./api/queries";
 import { AppShell } from "./components/AppShell";
 import { ErrorState } from "./components/ui";
+import { AccountsPage } from "./pages/Accounts";
 import { BudgetPage } from "./pages/Budget";
 import { CategoriesPage } from "./pages/Categories";
 import { DashboardPage } from "./pages/Dashboard";
@@ -56,6 +57,7 @@ export const routes: RouteObject[] = [
       { path: "transactions", element: <TransactionsPage /> },
       { path: "budget", element: <BudgetPage /> },
       { path: "categories", element: <CategoriesPage /> },
+      { path: "accounts", element: <AccountsPage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
