@@ -1,11 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import type { Dashboard } from "../api/types";
+import type { Dashboard } from "../api/generated";
 import { recordRequests, renderApp } from "../test/render";
 import { server } from "../test/server";
 
 const dashboard: Dashboard = {
+  month: "2026-12",
   left_to_spend: 123456,
   income: 730000,
   spent: 287650,
@@ -15,10 +16,10 @@ const dashboard: Dashboard = {
     { day: 31, this_month: null, last_month: 455000 },
   ],
   by_category: [
-    { category: 2, spent: 61234, assigned: 90000 },
-    { category: 5, spent: 52000, assigned: 45000 },
+    { category: 2, spent: 61234, assigned: 90000, available: 28766, pace: { kind: "on_track" } },
+    { category: 5, spent: 52000, assigned: 45000, available: -7000, pace: { kind: "over" } },
   ],
-  alerts: [{ category: 5, pace: "Over" }],
+  alerts: [{ category: 5, kind: "over", overspent: 7000 }],
   needs_review_count: 7,
   recent: [],
 };

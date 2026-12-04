@@ -1,30 +1,30 @@
 import type {
   Account,
-  BudgetLine,
   BudgetMonth,
   Category,
   CategoryId,
-  CategoryPatch,
-  CreateEnrollmentRequest,
+  CreateCategoryRequest,
   CreateUserRequest,
   Dashboard,
   Enrollment,
   EnrollmentId,
+  LinkEnrollmentRequest,
   LoginRequest,
   Me,
+  Money,
   Month,
-  NewCategory,
-  NewRule,
   Rule,
   RuleId,
+  RuleInput,
   SyncRun,
   Transaction,
   TransactionId,
   TransactionPage,
   TransactionQuery,
+  UpdateCategoryRequest,
   UpdateTransactionRequest,
   UserId,
-} from "./types";
+} from "./generated";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -100,7 +100,7 @@ export const api = {
   createUser: (body: CreateUserRequest) => request<Me>("POST", "/users", body),
 
   enrollments: () => request<Enrollment[]>("GET", "/enrollments"),
-  createEnrollment: (body: CreateEnrollmentRequest) =>
+  createEnrollment: (body: LinkEnrollmentRequest) =>
     request<Enrollment>("POST", "/enrollments", body),
   deleteEnrollment: (id: EnrollmentId) => request<undefined>("DELETE", `/enrollments/${id}`),
   sync: () => request<SyncRun>("POST", "/sync"),
@@ -112,19 +112,19 @@ export const api = {
     request<Transaction>("PATCH", `/transactions/${id}`, body),
 
   categories: () => request<Category[]>("GET", "/categories"),
-  createCategory: (body: NewCategory) => request<Category>("POST", "/categories", body),
-  updateCategory: (id: CategoryId, body: CategoryPatch) =>
+  createCategory: (body: CreateCategoryRequest) => request<Category>("POST", "/categories", body),
+  updateCategory: (id: CategoryId, body: UpdateCategoryRequest) =>
     request<Category>("PATCH", `/categories/${id}`, body),
 
   rules: () => request<Rule[]>("GET", "/rules"),
-  createRule: (body: NewRule) => request<Rule>("POST", "/rules", body),
-  updateRule: (id: RuleId, body: NewRule) => request<Rule>("PATCH", `/rules/${id}`, body),
+  createRule: (body: RuleInput) => request<Rule>("POST", "/rules", body),
+  updateRule: (id: RuleId, body: RuleInput) => request<Rule>("PATCH", `/rules/${id}`, body),
   deleteRule: (id: RuleId) => request<undefined>("DELETE", `/rules/${id}`),
-  previewRule: (body: NewRule) => request<Transaction[]>("POST", "/rules/preview", body),
+  previewRule: (body: RuleInput) => request<Transaction[]>("POST", "/rules/preview", body),
 
   budget: (month: Month) => request<BudgetMonth>("GET", `/budget${query({ month })}`),
-  setAssigned: ({ month, category, assigned }: { month: Month; category: CategoryId; assigned: number }) =>
-    request<BudgetLine>("PUT", `/budget/${month}/${category}`, { assigned }),
+  setAssigned: ({ month, category, assigned }: { month: Month; category: CategoryId; assigned: Money }) =>
+    request<BudgetMonth>("PUT", `/budget/${month}/${category}`, { assigned }),
   applySuggestions: (month: Month) =>
     request<BudgetMonth>("POST", `/budget/${month}/apply-suggestions`),
 

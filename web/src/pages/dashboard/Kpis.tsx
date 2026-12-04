@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Dashboard, Month } from "../../api/types";
+import type { Dashboard, Month } from "../../api/generated";
 import { cx } from "../../components/ui";
 import { formatMoney } from "../../lib/money";
 import { daysInMonth, todayInMonth } from "../../lib/month";
@@ -39,7 +39,7 @@ function Tile({
 }
 
 export function KpiRow({ dashboard, month }: { dashboard: Dashboard; month: Month }) {
-  const budgeted = dashboard.by_category.reduce((sum, c) => sum + c.assigned, 0);
+  const budgeted = dashboard.left_to_spend + dashboard.spent;
   const today = todayInMonth(month);
   const asOfDay = today ?? daysInMonth(month);
   const lastMonthByNow = dashboard.cumulative_daily.find((d) => d.day === asOfDay)?.last_month ?? null;

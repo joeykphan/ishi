@@ -9,19 +9,20 @@ import {
 import { ApiError, api } from "./client";
 import type {
   CategoryId,
-  CategoryPatch,
-  CreateEnrollmentRequest,
+  CreateCategoryRequest,
   CreateUserRequest,
+  LinkEnrollmentRequest,
   LoginRequest,
+  Money,
   Month,
-  NewCategory,
-  NewRule,
   RuleId,
+  RuleInput,
   TransactionId,
   TransactionPage,
   TransactionQuery,
+  UpdateCategoryRequest,
   UserId,
-} from "./types";
+} from "./generated";
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -84,7 +85,7 @@ export const useTransactionPages = (filter: Omit<TransactionQuery, "cursor">) =>
     placeholderData: (previous) => previous,
   });
 
-export const useRulePreview = (rule: NewRule | null) =>
+export const useRulePreview = (rule: RuleInput | null) =>
   useQuery({
     queryKey: [...keys.rulePreview, rule],
     queryFn: () => (rule === null ? Promise.resolve([]) : api.previewRule(rule)),
@@ -145,11 +146,15 @@ export function useCategorize() {
 }
 
 export function useSetAssigned(month: Month) {
-  const invalidate = useInvalidate();
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ category, assigned }: { category: CategoryId; assigned: number }) =>
+    mutationFn: ({ category, assigned }: { category: CategoryId; assigned: Money }) =>
       api.setAssigned({ month, category, assigned }),
-    onSuccess: () => invalidate(keys.budget, keys.dashboard),
+    onSuccess: async (budget) => {
+      client.setQueryData([...keys.budget, month], budget);
+      await client.invalidateQueries({ queryKey: keys.budget });
+      await client.invalidateQueries({ queryKey: keys.dashboard });
+    },
   });
 }
 
@@ -168,7 +173,7 @@ export function useApplySuggestions(month: Month) {
 export function useSaveCategory() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { id: CategoryId; patch: CategoryPatch } | { id: null; create: NewCategory }) =>
+    mutationFn: (input: { id: CategoryId; patch: UpdateCategoryRequest } | { id: null; create: CreateCategoryRequest }) =>
       input.id === null ? api.createCategory(input.create) : api.updateCategory(input.id, input.patch),
     onSuccess: () => invalidate(keys.categories, keys.budget, keys.dashboard),
   });
@@ -177,7 +182,7 @@ export function useSaveCategory() {
 export function useSaveRule() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, rule }: { id: RuleId | null; rule: NewRule }) =>
+    mutationFn: ({ id, rule }: { id: RuleId | null; rule: RuleInput }) =>
       id === null ? api.createRule(rule) : api.updateRule(id, rule),
     onSuccess: () => invalidate(keys.rules, keys.transactions, keys.dashboard, keys.budget),
   });
@@ -194,7 +199,7 @@ export function useDeleteRule() {
 export function useLinkEnrollment() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (body: CreateEnrollmentRequest) => api.createEnrollment(body),
+    mutationFn: (body: LinkEnrollmentRequest) => api.createEnrollment(body),
     onSuccess: () => invalidate(keys.enrollments, keys.accounts),
   });
 }

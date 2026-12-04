@@ -1,4 +1,4 @@
-import type { IsoDate, Month } from "../api/types";
+import type { Month } from "../api/generated";
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -52,7 +52,7 @@ export function todayInMonth(month: Month, today: Date = new Date()): number | n
   return monthOf(today) === month ? today.getDate() : null;
 }
 
-export function formatDay(date: IsoDate): string {
+export function formatDay(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).toLocaleDateString("en-US", {
     month: "short",

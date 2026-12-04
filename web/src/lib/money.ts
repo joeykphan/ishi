@@ -1,4 +1,4 @@
-import type { Money } from "../api/types";
+import type { Money } from "../api/generated";
 
 const full = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const whole = new Intl.NumberFormat("en-US", {

@@ -1,4 +1,4 @@
-import type { Month } from "../api/types";
+import type { Month } from "../api/generated";
 import type { OwnerFilter } from "../hooks/filters";
 import { useHousehold } from "../hooks/household";
 import { addMonths, currentMonth, formatMonth } from "../lib/month";

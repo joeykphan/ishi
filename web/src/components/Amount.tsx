@@ -1,4 +1,4 @@
-import type { Money } from "../api/types";
+import type { Money } from "../api/generated";
 import { formatMoney, type MoneyStyle } from "../lib/money";
 import { cx } from "./ui";
 

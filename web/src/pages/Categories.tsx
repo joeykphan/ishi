@@ -8,7 +8,7 @@ import {
   useSaveCategory,
   useSaveRule,
 } from "../api/queries";
-import type { Category, CategoryKind, NewRule, Rule } from "../api/types";
+import type { Category, CategoryKind, Rule, RuleInput } from "../api/generated";
 import { Amount } from "../components/Amount";
 import { CategorySelect, groupCategories } from "../components/CategorySelect";
 import { Icon } from "../components/icons";
@@ -25,13 +25,17 @@ import {
   PageHeader,
   Swatch,
 } from "../components/ui";
-import { describeMatch, makeMatch, matchKind, type MatchKind } from "../lib/domain";
+import { makeMatch, matchLabel, type MatchKind } from "../lib/domain";
 import { centsToInput, formatMoney, parseMoney } from "../lib/money";
 import { formatDay } from "../lib/month";
 
 export const PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
 
-const kinds: CategoryKind[] = ["Expense", "Income", "Transfer"];
+const kinds: { value: CategoryKind; label: string }[] = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+];
 
 type CategoryDraft = { name: string; group: string; kind: CategoryKind; color: string };
 
@@ -91,13 +95,13 @@ function CategoryForm({
             className={inputClass}
             value={draft.kind}
             onChange={(e) => {
-              const kind = kinds.find((k) => k === e.target.value);
+              const kind = kinds.find((k) => k.value === e.target.value)?.value;
               if (kind) setDraft({ ...draft, kind });
             }}
           >
             {kinds.map((k) => (
-              <option key={k} value={k}>
-                {k}
+              <option key={k.value} value={k.value}>
+                {k.label}
               </option>
             ))}
           </select>
@@ -163,7 +167,7 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
       <div className="space-y-4 px-4 pb-4 sm:px-5">
         {editing === "new" && (
           <CategoryForm
-            initial={{ name: "", group: groups[0] ?? "Essentials", kind: "Expense", color: PALETTE[categories.length % PALETTE.length] ?? "#257de0" }}
+            initial={{ name: "", group: groups[0] ?? "Essentials", kind: "expense", color: PALETTE[categories.length % PALETTE.length] ?? "#257de0" }}
             groups={groups}
             submitLabel="Create category"
             pending={save.isPending}
@@ -202,8 +206,10 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
                   <li key={category.id} className="flex items-center gap-3 py-2.5">
                     <Swatch color={category.color} className="size-3" />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{category.name}</span>
-                    {category.kind !== "Expense" && (
-                      <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">{category.kind}</span>
+                    {category.kind !== "expense" && (
+                      <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
+                        {kinds.find((k) => k.value === category.kind)?.label}
+                      </span>
                     )}
                     <Button size="sm" variant="ghost" onClick={() => { save.reset(); setEditing(category.id); }}>
                       Edit
@@ -256,10 +262,10 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
 type RuleDraft = { kind: MatchKind; value: string; category: number | null; min: string; max: string; account: string };
 
 function toDraft(rule: Rule | null): RuleDraft {
-  if (rule === null) return { kind: "MerchantEquals", value: "", category: null, min: "", max: "", account: "" };
+  if (rule === null) return { kind: "merchant_equals", value: "", category: null, min: "", max: "", account: "" };
   return {
-    kind: matchKind(rule.matcher),
-    value: describeMatch(rule.matcher).value,
+    kind: rule.matcher.type,
+    value: rule.matcher.value,
     category: rule.category,
     min: rule.amount_min === null ? "" : centsToInput(rule.amount_min),
     max: rule.amount_max === null ? "" : centsToInput(rule.amount_max),
@@ -267,10 +273,9 @@ function toDraft(rule: Rule | null): RuleDraft {
   };
 }
 
-function toRule(draft: RuleDraft, priority: number): NewRule | null {
+function toRule(draft: RuleDraft): RuleInput | null {
   if (draft.value.trim() === "" || draft.category === null) return null;
   return {
-    priority,
     matcher: makeMatch(draft.kind, draft.value.trim()),
     amount_min: draft.min === "" ? null : parseMoney(draft.min),
     amount_max: draft.max === "" ? null : parseMoney(draft.max),
@@ -279,13 +284,11 @@ function toRule(draft: RuleDraft, priority: number): NewRule | null {
   };
 }
 
-const matchKinds: { value: MatchKind; label: string }[] = [
-  { value: "MerchantEquals", label: "Merchant is" },
-  { value: "MerchantContains", label: "Merchant contains" },
-  { value: "DescriptionContains", label: "Description contains" },
-];
+const matchKinds: MatchKind[] = ["merchant_equals", "merchant_contains", "description_contains"];
 
-function RulePreview({ rule }: { rule: NewRule | null }) {
+const PREVIEW_LIMIT = 200;
+
+function RulePreview({ rule }: { rule: RuleInput | null }) {
   const preview = useRulePreview(useDeferredValue(rule));
   if (rule === null) return <p className="text-xs text-muted">Fill in a match and a category to preview.</p>;
   if (preview.isPending) return <LoadingRows rows={2} label="Loading preview" />;
@@ -296,7 +299,7 @@ function RulePreview({ rule }: { rule: NewRule | null }) {
       <p className="text-xs font-medium text-muted">
         {matches.length === 0
           ? "No transactions match yet."
-          : `Matches ${matches.length}${matches.length >= 50 ? "+" : ""} transaction${matches.length === 1 ? "" : "s"}`}
+          : `Matches ${matches.length}${matches.length >= PREVIEW_LIMIT ? "+" : ""} transaction${matches.length === 1 ? "" : "s"}`}
       </p>
       {matches.length > 0 && (
         <ul className="mt-1.5 max-h-56 divide-y divide-border overflow-auto rounded-lg border border-border bg-surface">
@@ -318,18 +321,16 @@ function RulePreview({ rule }: { rule: NewRule | null }) {
 function RuleForm({
   rule,
   categories,
-  nextPriority,
   onDone,
 }: {
   rule: Rule | null;
   categories: Category[];
-  nextPriority: number;
   onDone: () => void;
 }) {
   const [draft, setDraft] = useState(() => toDraft(rule));
   const accounts = useAccounts();
   const save = useSaveRule();
-  const candidate = toRule(draft, rule?.priority ?? nextPriority);
+  const candidate = toRule(draft);
   const badAmount = (draft.min !== "" && parseMoney(draft.min) === null) || (draft.max !== "" && parseMoney(draft.max) === null);
 
   const submit = (event: SyntheticEvent) => {
@@ -346,13 +347,13 @@ function RuleForm({
             className={inputClass}
             value={draft.kind}
             onChange={(e) => {
-              const kind = matchKinds.find((k) => k.value === e.target.value)?.value;
+              const kind = matchKinds.find((k) => k === e.target.value);
               if (kind) setDraft({ ...draft, kind });
             }}
           >
             {matchKinds.map((k) => (
-              <option key={k.value} value={k.value}>
-                {k.label}
+              <option key={k} value={k}>
+                {matchLabel(k)}
               </option>
             ))}
           </select>
@@ -420,7 +421,6 @@ function RulesSection({ categories }: { categories: Category[] }) {
   const accounts = useAccounts();
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const byId = new Map(categories.map((c) => [c.id, c]));
-  const nextPriority = Math.max(0, ...(rules.data ?? []).map((r) => r.priority)) + 1;
 
   return (
     <Card
@@ -434,7 +434,7 @@ function RulesSection({ categories }: { categories: Category[] }) {
       <div className="space-y-3 px-4 pb-4 sm:px-5">
         <p className="text-xs text-muted">Hearth checks rules from top to bottom. The first match sets the category.</p>
         {editing === "new" && (
-          <RuleForm rule={null} categories={categories} nextPriority={nextPriority} onDone={() => { setEditing(null); }} />
+          <RuleForm rule={null} categories={categories} onDone={() => { setEditing(null); }} />
         )}
         {rules.isPending ? (
           <LoadingRows rows={3} label="Loading rules" />
@@ -450,11 +450,10 @@ function RulesSection({ categories }: { categories: Category[] }) {
               if (editing === rule.id) {
                 return (
                   <li key={rule.id} className="py-2">
-                    <RuleForm rule={rule} categories={categories} nextPriority={nextPriority} onDone={() => { setEditing(null); }} />
+                    <RuleForm rule={rule} categories={categories} onDone={() => { setEditing(null); }} />
                   </li>
                 );
               }
-              const match = describeMatch(rule.matcher);
               const category = byId.get(rule.category);
               const conditions = [
                 rule.amount_min !== null ? `at least ${formatMoney(rule.amount_min)}` : null,
@@ -466,7 +465,8 @@ function RulesSection({ categories }: { categories: Category[] }) {
                   <span className="w-5 shrink-0 text-xs text-faint tnum">{index + 1}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate">
-                      <span className="text-muted">{match.kind}</span> <span className="font-medium">“{match.value}”</span>
+                      <span className="text-muted">{matchLabel(rule.matcher.type)}</span>{" "}
+                      <span className="font-medium">“{rule.matcher.value}”</span>
                       <span className="mx-1.5 text-faint">→</span>
                       <span className="inline-flex items-center gap-1.5 font-medium">
                         {category && <Swatch color={category.color} />}
@@ -478,7 +478,7 @@ function RulesSection({ categories }: { categories: Category[] }) {
                   <Button size="sm" variant="ghost" onClick={() => { setEditing(rule.id); }}>
                     Edit
                   </Button>
-                  <Button size="sm" variant="ghost" aria-label={`Delete rule ${match.value}`} onClick={() => { remove.mutate(rule.id); }}>
+                  <Button size="sm" variant="ghost" aria-label={`Delete rule ${rule.matcher.value}`} onClick={() => { remove.mutate(rule.id); }}>
                     Delete
                   </Button>
                 </li>

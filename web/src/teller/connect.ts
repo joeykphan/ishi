@@ -1,7 +1,7 @@
-import type { CreateEnrollmentRequest } from "../api/types";
+import type { LinkEnrollmentRequest } from "../api/generated";
 
 export type BankConnector = {
-  open: () => Promise<CreateEnrollmentRequest | null>;
+  open: () => Promise<LinkEnrollmentRequest | null>;
 };
 
 type TellerConnectInstance = { open: () => void };
@@ -47,7 +47,7 @@ function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? (Reflect.get(value, key) as unknown) : undefined;
 }
 
-export function parseTellerEnrollment(payload: unknown): CreateEnrollmentRequest {
+export function parseTellerEnrollment(payload: unknown): LinkEnrollmentRequest {
   const accessToken = field(payload, "accessToken");
   const enrollment = field(payload, "enrollment");
   const enrollmentId = field(enrollment, "id");

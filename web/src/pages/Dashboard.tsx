@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useAccounts, useCategories, useDashboard } from "../api/queries";
-import type { Category, Transaction } from "../api/types";
+import type { Category, Transaction } from "../api/generated";
 import { Amount, MerchantAvatar } from "../components/Amount";
 import { MonthSwitcher, OwnerSwitch } from "../components/filters";
 import { Card, cx, EmptyState, ErrorState, PageHeader, Skeleton } from "../components/ui";
@@ -28,7 +28,7 @@ function RecentTransactions({ recent, categories }: { recent: Transaction[]; cat
               <p className="truncate text-sm font-medium">{tx.merchant}</p>
               <p className="truncate text-xs text-muted">
                 {category?.name ?? "Needs review"} · {formatDay(tx.date)}
-                {tx.status === "Pending" ? " · Pending" : ""}
+                {tx.status === "pending" ? " · Pending" : ""}
               </p>
             </div>
             <Amount cents={tx.amount} className="text-sm" />
@@ -121,7 +121,7 @@ export function DashboardPage() {
   }
 
   const data = dashboard.data;
-  const budget = data.by_category.reduce((sum, c) => sum + c.assigned, 0);
+  const budget = data.left_to_spend + data.spent;
 
   return (
     <>
@@ -146,7 +146,6 @@ export function DashboardPage() {
               <CategoryProgress
                 spending={data.by_category}
                 categories={categories.data}
-                alerts={data.alerts}
                 month={month}
               />
             </Card>

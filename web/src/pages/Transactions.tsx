@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAccounts, useCategories, useTransactionPages } from "../api/queries";
-import type { TransactionQuery } from "../api/types";
+import type { TransactionQuery } from "../api/generated";
 import { Amount } from "../components/Amount";
 import { CategoryAssign } from "../components/CategoryAssign";
 import { CategorySelect } from "../components/CategorySelect";
@@ -79,7 +79,7 @@ export function TransactionsPage() {
   const allCategories = categories.data ?? [];
   const byCategory = new Map(allCategories.map((c) => [c.id, c]));
   const byAccount = new Map((accounts.data ?? []).map((a) => [a.id, a]));
-  const rows = pages.data?.pages.flatMap((p) => p.transactions) ?? [];
+  const rows = pages.data?.pages.flatMap((p) => p.items) ?? [];
   const filtered = category !== null || account !== null || uncategorized === "1" || (q ?? "") !== "";
 
   return (
@@ -182,7 +182,7 @@ export function TransactionsPage() {
                       <p className="truncate text-xs text-muted">
                         <span className="md:hidden">{formatDay(tx.date)} · </span>
                         {acct ? `${acct.name} ··${acct.last4}` : tx.description}
-                        {tx.status === "Pending" ? " · Pending" : ""}
+                        {tx.status === "pending" ? " · Pending" : ""}
                       </p>
                     </div>
                     <div className="col-span-2 row-start-2 min-w-0 md:col-span-1 md:col-start-3 md:row-start-1">

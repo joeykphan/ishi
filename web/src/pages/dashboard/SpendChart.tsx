@@ -10,7 +10,7 @@ import {
   YAxis,
   type TooltipContentProps,
 } from "recharts";
-import type { CumulativeDay, Month } from "../../api/types";
+import type { DailyPoint, Month } from "../../api/generated";
 import { formatMoney } from "../../lib/money";
 import { addMonths, daysInMonth, shortMonth } from "../../lib/month";
 
@@ -45,7 +45,7 @@ export function ChartLegend({ month, budget }: { month: Month; budget: number })
 
 function ChartTooltip({ active, payload, label, month }: TooltipContentProps & { month: Month }) {
   if (!active || payload.length === 0) return null;
-  const point = payload[0]?.payload as CumulativeDay | undefined;
+  const point = payload[0]?.payload as DailyPoint | undefined;
   if (!point) return null;
   const rows = [
     { name: shortMonth(month), value: point.this_month, color: "var(--chart-this)" },
@@ -79,7 +79,7 @@ function EndDot({ cx, cy, index, lastIndex }: { cx: number | undefined; cy: numb
   return <circle cx={cx} cy={cy} r={4.5} fill="var(--chart-this)" stroke="var(--surface)" strokeWidth={2} />;
 }
 
-export function SpendChart({ data, month, budget }: { data: CumulativeDay[]; month: Month; budget: number }) {
+export function SpendChart({ data, month, budget }: { data: DailyPoint[]; month: Month; budget: number }) {
   const lastIndex = data.reduce((last, d, i) => (d.this_month === null ? last : i), -1);
   const max = Math.max(budget, ...data.map((d) => Math.max(d.this_month ?? 0, d.last_month ?? 0)));
   const days = daysInMonth(month);

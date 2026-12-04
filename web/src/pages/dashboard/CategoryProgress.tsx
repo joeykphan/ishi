@@ -1,6 +1,6 @@
-import type { Alert, Category, CategorySpend, Month } from "../../api/types";
+import type { Category, CategorySpend, Month } from "../../api/generated";
 import { EmptyState, StatusBadge, Swatch } from "../../components/ui";
-import { paceFor, paceLabel, paceTone, type Tone } from "../../lib/domain";
+import { paceLabel, paceTone, type Tone } from "../../lib/domain";
 import { formatMoney } from "../../lib/money";
 import { elapsedFraction } from "../../lib/month";
 
@@ -13,9 +13,8 @@ const barColor: Record<Tone, string> = {
 
 type Row = CategorySpend & { info: Category };
 
-function ProgressRow({ row, alerts, fraction }: { row: Row; alerts: Alert[]; fraction: number }) {
-  const pace = paceFor({ category: row.category, alerts, assigned: row.assigned });
-  const tone = paceTone(pace);
+function ProgressRow({ row, fraction }: { row: Row; fraction: number }) {
+  const tone = paceTone(row.pace);
   const ratio = row.assigned > 0 ? Math.min(row.spent / row.assigned, 1) : row.spent > 0 ? 1 : 0;
   const left = row.assigned - row.spent;
   const showTick = row.assigned > 0 && fraction > 0 && fraction < 1;
@@ -25,7 +24,7 @@ function ProgressRow({ row, alerts, fraction }: { row: Row; alerts: Alert[]; fra
       <div className="flex items-center gap-2 text-sm">
         <Swatch color={row.info.color} />
         <span className="min-w-0 flex-1 truncate font-medium">{row.info.name}</span>
-        {tone === "warning" || tone === "critical" ? <StatusBadge tone={tone}>{paceLabel(pace)}</StatusBadge> : null}
+        {tone === "warning" || tone === "critical" ? <StatusBadge tone={tone}>{paceLabel(row.pace)}</StatusBadge> : null}
         <span className="text-muted tnum">
           <span className="font-medium text-text">{formatMoney(row.spent, "whole")}</span>
           {row.assigned > 0 && <> / {formatMoney(row.assigned, "whole")}</>}
@@ -38,7 +37,7 @@ function ProgressRow({ row, alerts, fraction }: { row: Row; alerts: Alert[]; fra
           aria-valuemin={0}
           aria-valuemax={row.assigned}
           aria-valuenow={row.spent}
-          aria-valuetext={`${formatMoney(row.spent)} of ${formatMoney(row.assigned)}, ${paceLabel(pace)}`}
+          aria-valuetext={`${formatMoney(row.spent)} of ${formatMoney(row.assigned)}, ${paceLabel(row.pace)}`}
           className="relative h-1.5 flex-1 rounded-full bg-surface-2"
         >
           <div
@@ -68,12 +67,10 @@ function ProgressRow({ row, alerts, fraction }: { row: Row; alerts: Alert[]; fra
 export function CategoryProgress({
   spending,
   categories,
-  alerts,
   month,
 }: {
   spending: CategorySpend[];
   categories: Category[];
-  alerts: Alert[];
   month: Month;
 }) {
   const byId = new Map(categories.map((c) => [c.id, c]));
@@ -104,7 +101,7 @@ export function CategoryProgress({
             {rows
               .sort((a, b) => b.spent - a.spent)
               .map((row) => (
-                <ProgressRow key={row.category} row={row} alerts={alerts} fraction={fraction} />
+                <ProgressRow key={row.category} row={row} fraction={fraction} />
               ))}
           </ul>
         </div>

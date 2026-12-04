@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router";
-import type { Month, UserId } from "../api/types";
+import type { Month, UserId } from "../api/generated";
 import { currentMonth, isMonth } from "../lib/month";
 import { useHousehold } from "./household";
 

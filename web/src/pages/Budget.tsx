@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useApplySuggestions, useBudget, useCategories, useSetAssigned } from "../api/queries";
-import type { Alert, BudgetLine, Category, Month } from "../api/types";
+import type { Alert, BudgetLineView, Category, Month } from "../api/generated";
 import { MonthSwitcher } from "../components/filters";
 import { Icon } from "../components/icons";
 import { Button, Card, cx, EmptyState, ErrorState, errorMessage, LoadingRows, PageHeader, StatusBadge, Swatch } from "../components/ui";
-import { paceLabel, paceTone } from "../lib/domain";
+import { alertTone, paceLabel, paceTone } from "../lib/domain";
 import { centsToInput, formatMoney, parseMoney } from "../lib/money";
 import { formatMonth } from "../lib/month";
 import { useMonthParam } from "../hooks/filters";
 
-function AssignedInput({ line, name, month }: { line: BudgetLine; name: string; month: Month }) {
+function AssignedInput({ line, name, month }: { line: BudgetLineView; name: string; month: Month }) {
   const [draft, setDraft] = useState<string | null>(null);
   const setAssigned = useSetAssigned(month);
   const invalid = draft !== null && parseMoney(draft) === null;
@@ -81,14 +81,13 @@ function AlertList({ alerts, categories }: { alerts: Alert[]; categories: Map<nu
       <ul aria-label="Alerts" className="divide-y divide-border">
         {alerts.map((alert) => {
           const name = categories.get(alert.category)?.name ?? "A category";
-          const tone = paceTone(alert.pace);
-          let message = `${name} is ${paceLabel(alert.pace).toLowerCase()}.`;
-          if (alert.pace === "Over") message = `${name} is over budget. Move money from another category to cover it.`;
-          else if (typeof alert.pace === "object")
-            message = `${name} is on pace to overspend by ${formatMoney(alert.pace.AtRisk.projected_overspend, "whole")} this month.`;
+          const message =
+            alert.kind === "over"
+              ? `${name} is ${formatMoney(alert.overspent, "whole")} over budget. Move money from another category to cover it.`
+              : `${name} is on pace to overspend by ${formatMoney(alert.projected_overspend, "whole")} this month.`;
           return (
             <li key={alert.category} className="flex items-center gap-3 px-4 py-3 text-sm sm:px-5">
-              <StatusBadge tone={tone}>{paceLabel(alert.pace)}</StatusBadge>
+              <StatusBadge tone={alertTone(alert)}>{alert.kind === "over" ? "Over" : "At risk"}</StatusBadge>
               <span className="min-w-0">{message}</span>
             </li>
           );
@@ -143,7 +142,7 @@ export function BudgetPage() {
   }
 
   const byId = new Map(categories.data.map((c) => [c.id, c]));
-  const groups = new Map<string, { line: BudgetLine; category: Category }[]>();
+  const groups = new Map<string, { line: BudgetLineView; category: Category }[]>();
   for (const line of budget.data.lines) {
     const category = byId.get(line.category);
     if (!category || category.archived) continue;

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useAccounts, useEnrollments, useLinkEnrollment, useSync } from "../api/queries";
-import type { Account, Enrollment, UserId } from "../api/types";
+import type { Account, Enrollment, SyncRun, UserId } from "../api/generated";
 import { Icon } from "../components/icons";
 import { Button, Card, EmptyState, ErrorState, errorMessage, LoadingRows, PageHeader, StatusBadge } from "../components/ui";
 import { useHousehold } from "../hooks/household";
@@ -15,6 +15,49 @@ function relativeTime(iso: string): string {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} hr ago`;
   return formatDateTime(iso);
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function SyncResult({ run }: { run: SyncRun }) {
+  const counts = `${plural(run.added, "new transaction")}, ${run.updated} updated, ${run.removed} removed.`;
+  switch (run.outcome) {
+    case "ok":
+      return (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-good-soft px-4 py-2.5 text-sm text-good-ink">
+          <Icon name="check" /> Sync finished. {counts}
+        </p>
+      );
+    case "running":
+      return (
+        <p role="status" className="mb-4 rounded-xl bg-surface-2 px-4 py-2.5 text-sm text-muted">
+          A sync is already running. Check back in a minute.
+        </p>
+      );
+    case "partial":
+    case "failed":
+    case "interrupted":
+      return (
+        <div role="alert" className="mb-4 rounded-xl bg-critical-soft px-4 py-2.5 text-sm text-critical-ink">
+          <p>
+            {run.outcome === "partial" ? `Some banks didn't sync. ${counts}` : "Sync failed."}
+          </p>
+          {run.errors.length > 0 && (
+            <ul className="mt-1 list-disc pl-5 text-xs">
+              {run.errors.map((e) => (
+                <li key={e.enrollment}>{e.message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      );
+    default: {
+      const exhaustive: never = run.outcome;
+      return exhaustive;
+    }
+  }
 }
 
 function useConnectBank() {
@@ -43,7 +86,7 @@ function EnrollmentRow({
   onReconnect: () => void;
   busy: boolean;
 }) {
-  const disconnected = enrollment.status === "Disconnected";
+  const disconnected = enrollment.status === "disconnected";
   return (
     <li className="flex flex-wrap items-center gap-3 py-3">
       <span className="grid size-9 place-items-center rounded-lg bg-surface-2 text-muted">
@@ -54,6 +97,7 @@ function EnrollmentRow({
         <p className="text-xs text-muted">
           {enrollment.last_synced_at === null ? "Not synced yet" : `Synced ${relativeTime(enrollment.last_synced_at)}`}
         </p>
+        {enrollment.last_error !== null && <p className="text-xs text-critical-ink">{enrollment.last_error}</p>}
       </div>
       {disconnected ? <StatusBadge tone="critical">Disconnected</StatusBadge> : <StatusBadge tone="good">Connected</StatusBadge>}
       {disconnected &&
@@ -74,10 +118,10 @@ function AccountRow({ account }: { account: Account }) {
       <div className="min-w-0 flex-1">
         <p className="truncate">{account.name}</p>
         <p className="text-xs text-muted">
-          {account.type === "Credit" ? "Credit card" : "Bank account"} ··{account.last4}
+          {account.type === "credit" ? "Credit card" : "Bank account"} ··{account.last4}
         </p>
       </div>
-      <span className="tnum">{formatMoney(account.balance)}</span>
+      <span className="tnum">{account.balance === null ? "—" : formatMoney(account.balance)}</span>
     </li>
   );
 }
@@ -89,7 +133,7 @@ export function AccountsPage() {
   const connect = useConnectBank();
   const { me, members, nameOf } = useHousehold();
 
-  const owners: UserId[] = [...new Set([...(me ? [me.id] : []), ...members.map((m) => m.id), ...(enrollments.data ?? []).map((e) => e.owner)])];
+  const owners: UserId[] = [...new Set([...(me ? [me.id] : []), ...members.map((m) => m.id), ...(enrollments.data ?? []).map((e) => e.owner.id)])];
 
   const actions = (
     <>
@@ -110,11 +154,7 @@ export function AccountsPage() {
           {errorMessage(connect.error ?? sync.error)}
         </p>
       )}
-      {sync.isSuccess && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-good-soft px-4 py-2.5 text-sm text-good-ink">
-          <Icon name="check" /> Sync finished.
-        </p>
-      )}
+      {sync.isSuccess && <SyncResult run={sync.data} />}
       {enrollments.isPending || accounts.isPending ? (
         <Card>
           <LoadingRows rows={4} label="Loading accounts" />
@@ -132,8 +172,8 @@ export function AccountsPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {owners.map((owner) => {
-            const own = enrollments.data.filter((e) => e.owner === owner);
-            const ownAccounts = accounts.data.filter((a) => a.owner === owner);
+            const own = enrollments.data.filter((e) => e.owner.id === owner);
+            const ownAccounts = accounts.data.filter((a) => a.owner.id === owner);
             const name = nameOf(owner);
             const title = owner === me?.id ? "Your banks" : `${name}'s banks`;
             return (

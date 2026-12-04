@@ -1,4 +1,4 @@
-import type { Category, CategoryId } from "../api/types";
+import type { Category, CategoryId } from "../api/generated";
 import { cx, fieldBase } from "./ui";
 
 export function groupCategories(categories: Category[]): [string, Category[]][] {

@@ -1,5 +1,5 @@
 import { useMe, useUsers } from "../api/queries";
-import type { Me, UserId } from "../api/types";
+import type { Me, UserId } from "../api/generated";
 
 export function useHousehold(): {
   me: Me | undefined;

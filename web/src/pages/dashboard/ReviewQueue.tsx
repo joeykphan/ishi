@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useAccounts, useCategorize, useTransactions } from "../../api/queries";
-import type { Category, Month, TransactionId, UserId } from "../../api/types";
+import type { Category, Month, TransactionId, UserId } from "../../api/generated";
 import { Amount, MerchantAvatar } from "../../components/Amount";
 import { CategoryAssign } from "../../components/CategoryAssign";
 import { Icon } from "../../components/icons";
 import { Button, EmptyState, ErrorState, errorMessage, LoadingRows } from "../../components/ui";
-import { suggestCategory } from "../../lib/domain";
-import { addMonths, formatDay } from "../../lib/month";
+import { formatDay } from "../../lib/month";
 
 const VISIBLE = 5;
 
@@ -21,9 +20,7 @@ export function ReviewQueue({
   categories: Category[];
 }) {
   const ownerFilter = owner === undefined ? {} : { owner };
-  const queue = useTransactions({ month, uncategorized: true, ...ownerFilter });
-  const thisMonth = useTransactions({ month });
-  const lastMonth = useTransactions({ month: addMonths(month, -1) });
+  const queue = useTransactions({ uncategorized: true, ...ownerFilter });
   const accounts = useAccounts();
   const categorize = useCategorize();
   const [accepted, setAccepted] = useState<ReadonlySet<TransactionId>>(new Set());
@@ -31,14 +28,13 @@ export function ReviewQueue({
   if (queue.isPending) return <LoadingRows rows={3} label="Loading review queue" />;
   if (queue.isError) return <ErrorState error={queue.error} onRetry={() => void queue.refetch()} />;
 
-  const history = [...(thisMonth.data?.transactions ?? []), ...(lastMonth.data?.transactions ?? [])];
-  const items = queue.data.transactions.filter((tx) => !accepted.has(tx.id));
+  const items = queue.data.items.filter((tx) => !accepted.has(tx.id));
   const byId = new Map(categories.map((c) => [c.id, c]));
 
   if (items.length === 0) {
     return (
       <EmptyState icon="check" title="All caught up">
-        Every transaction this month has a category.
+        Every transaction has a category.
       </EmptyState>
     );
   }
@@ -68,8 +64,8 @@ export function ReviewQueue({
       )}
       <ul aria-label="Needs review" className="divide-y divide-border">
         {items.slice(0, VISIBLE).map((tx) => {
-          const suggestion = suggestCategory({ transaction: tx, history, categories });
-          const suggested = suggestion === null ? undefined : byId.get(suggestion);
+          const suggested =
+            tx.suggested_category === null ? undefined : byId.get(tx.suggested_category);
           const account = accounts.data?.find((a) => a.id === tx.account);
           return (
             <li key={tx.id} className="px-4 py-3 sm:px-5">

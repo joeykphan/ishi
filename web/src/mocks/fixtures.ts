@@ -6,9 +6,10 @@ import type {
   Enrollment,
   Me,
   Month,
+  Owner,
   Rule,
   Transaction,
-} from "../api/types";
+} from "../api/generated";
 import { addMonths, daysInMonth, monthOf } from "../lib/month";
 
 export type Fixtures = {
@@ -30,16 +31,16 @@ export const users: Me[] = [
 ];
 
 export const categories: Category[] = [
-  { id: 1, name: "Housing", kind: "Expense", group: "Essentials", color: "#6a4ce2", archived: false },
-  { id: 2, name: "Groceries", kind: "Expense", group: "Essentials", color: "#257de0", archived: false },
-  { id: 3, name: "Utilities", kind: "Expense", group: "Essentials", color: "#00b894", archived: false },
-  { id: 4, name: "Transport", kind: "Expense", group: "Essentials", color: "#f2a600", archived: false },
-  { id: 5, name: "Dining", kind: "Expense", group: "Lifestyle", color: "#f47230", archived: false },
-  { id: 6, name: "Shopping", kind: "Expense", group: "Lifestyle", color: "#ee7fac", archived: false },
-  { id: 7, name: "Entertainment", kind: "Expense", group: "Lifestyle", color: "#ec4647", archived: false },
-  { id: 8, name: "Health", kind: "Expense", group: "Lifestyle", color: "#008a17", archived: false },
-  { id: 9, name: "Paycheck", kind: "Income", group: "Income", color: "#008a17", archived: false },
-  { id: 10, name: "Transfers", kind: "Transfer", group: "Transfers", color: "#8a8a8a", archived: false },
+  { id: 1, name: "Housing", kind: "expense", group: "Essentials", color: "#6a4ce2", archived: false },
+  { id: 2, name: "Groceries", kind: "expense", group: "Essentials", color: "#257de0", archived: false },
+  { id: 3, name: "Utilities", kind: "expense", group: "Essentials", color: "#00b894", archived: false },
+  { id: 4, name: "Transport", kind: "expense", group: "Essentials", color: "#f2a600", archived: false },
+  { id: 5, name: "Dining", kind: "expense", group: "Lifestyle", color: "#f47230", archived: false },
+  { id: 6, name: "Shopping", kind: "expense", group: "Lifestyle", color: "#ee7fac", archived: false },
+  { id: 7, name: "Entertainment", kind: "expense", group: "Lifestyle", color: "#ec4647", archived: false },
+  { id: 8, name: "Health", kind: "expense", group: "Lifestyle", color: "#008a17", archived: false },
+  { id: 9, name: "Paycheck", kind: "income", group: "Income", color: "#008a17", archived: false },
+  { id: 10, name: "Transfers", kind: "transfer", group: "Transfers", color: "#8a8a8a", archived: false },
 ];
 
 const assignedBase: Record<number, number> = {
@@ -83,10 +84,10 @@ const merchants: Merchant[] = [
 ];
 
 export const rules: Rule[] = [
-  { id: 1, priority: 1, matcher: { MerchantEquals: "Whole Foods" }, amount_min: null, amount_max: null, account: null, category: 2 },
-  { id: 2, priority: 2, matcher: { MerchantContains: "Uber" }, amount_min: null, amount_max: null, account: null, category: 4 },
-  { id: 3, priority: 3, matcher: { DescriptionContains: "PG&E" }, amount_min: null, amount_max: null, account: null, category: 3 },
-  { id: 4, priority: 4, matcher: { MerchantEquals: "Netflix" }, amount_min: null, amount_max: null, account: null, category: 7 },
+  { id: 1, priority: 1, matcher: { type: "merchant_equals", value: "Whole Foods" }, amount_min: null, amount_max: null, account: null, category: 2 },
+  { id: 2, priority: 2, matcher: { type: "merchant_contains", value: "Uber" }, amount_min: null, amount_max: null, account: null, category: 4 },
+  { id: 3, priority: 3, matcher: { type: "description_contains", value: "PG&E" }, amount_min: null, amount_max: null, account: null, category: 3 },
+  { id: 4, priority: 4, matcher: { type: "merchant_equals", value: "Netflix" }, amount_min: null, amount_max: null, account: null, category: 7 },
 ];
 
 function random(seed: number): () => number {
@@ -114,14 +115,16 @@ export function createFixtures(today: Date = new Date()): Fixtures {
   const transactions: Transaction[] = [];
   let nextId = 1;
 
-  const push = (tx: Omit<Transaction, "id" | "provider_id" | "status">) => {
-    const id = nextId++;
+  type Draft = Omit<Transaction, "id" | "status" | "category" | "suggested_category">;
+  const push = (tx: Draft, suggested: CategoryId | null = null) => {
     const recent = tx.date >= isoDate(thisMonth, Math.max(1, todayDay - 1));
+    const { categorization } = tx;
     transactions.push({
       ...tx,
-      id,
-      provider_id: `txn_${id.toString(36).padStart(6, "0")}`,
-      status: recent && tx.amount < 0 ? "Pending" : "Posted",
+      id: nextId++,
+      status: recent && tx.amount < 0 ? "pending" : "posted",
+      category: categorization.kind === "uncategorized" ? null : categorization.category,
+      suggested_category: categorization.kind === "uncategorized" ? suggested : null,
     });
   };
 
@@ -132,42 +135,42 @@ export function createFixtures(today: Date = new Date()): Fixtures {
 
   const categorizationFor = (merchant: string, category: CategoryId): Categorization => {
     const rule = rules.find(
-      (r) => r.category === category && "MerchantEquals" in r.matcher && r.matcher.MerchantEquals === merchant,
+      (r) => r.category === category && r.matcher.type === "merchant_equals" && r.matcher.value === merchant,
     );
-    if (rule) return { Rule: { rule: rule.id } };
-    if (merchant === "Uber") return { Rule: { rule: 2 } };
-    if (merchant === "PG&E") return { Rule: { rule: 3 } };
-    if (rand() < 0.2) return { Manual: { by: 1 } };
-    return { Model: { confidence: Math.round((0.72 + rand() * 0.26) * 100) / 100 } };
+    if (rule) return { kind: "rule", category, rule: rule.id };
+    if (merchant === "Uber") return { kind: "rule", category, rule: 2 };
+    if (merchant === "PG&E") return { kind: "rule", category, rule: 3 };
+    if (rand() < 0.2) return { kind: "manual", category, by: 1 };
+    return { kind: "model", category, confidence: Math.round((0.72 + rand() * 0.26) * 100) / 100 };
   };
 
   for (let offset = -6; offset <= 0; offset++) {
     const month = addMonths(thisMonth, offset);
     const lastDay = offset === 0 ? todayDay : daysInMonth(month);
 
-    const fixed = (day: number, tx: Omit<Transaction, "id" | "provider_id" | "status" | "date">) => {
+    const fixed = (day: number, tx: Omit<Draft, "date">) => {
       if (day <= lastDay) push({ ...tx, date: isoDate(month, day) });
     };
 
     fixed(1, {
       account: 1, amount: -240000, merchant: "Mission Property Mgmt", description: "ACH DEBIT MISSION PROP MGMT RENT",
-      provider_category: "home", category: 1, categorization: { Manual: { by: 1 } },
+      provider_category: "home", categorization: { kind: "manual", category: 1, by: 1 },
     });
     for (const day of [1, 15]) {
       fixed(day, {
         account: 1, amount: 420000, merchant: "Acme Corp", description: "ACME CORP PAYROLL DIRECT DEP",
-        provider_category: "income", category: 9, categorization: { Model: { confidence: 0.97 } },
+        provider_category: "income", categorization: { kind: "model", category: 9, confidence: 0.97 },
       });
     }
     for (const day of [5, 20]) {
       fixed(day, {
         account: 3, amount: 310000, merchant: "Northwind Health", description: "NORTHWIND HEALTH PAYROLL",
-        provider_category: "income", category: 9, categorization: { Model: { confidence: 0.95 } },
+        provider_category: "income", categorization: { kind: "model", category: 9, confidence: 0.95 },
       });
     }
     fixed(25, {
       account: 1, amount: -150000, merchant: "Transfer to Ally", description: "ONLINE TRANSFER TO ALLY SAV",
-      provider_category: "transfer", category: 10, categorization: { Manual: { by: 1 } },
+      provider_category: "transfer", categorization: { kind: "manual", category: 10, by: 1 },
     });
 
     for (const m of merchants) {
@@ -183,30 +186,37 @@ export function createFixtures(today: Date = new Date()): Fixtures {
           merchant: m.merchant,
           description: m.description,
           provider_category: m.providerCategory,
-          category: m.category,
           categorization: categorizationFor(m.merchant, m.category),
         });
       }
     }
   }
 
-  const review: { merchant: string; description: string; provider_category: string | null; amount: number }[] = [
-    { merchant: "Trader Joe's", description: "TRADER JOE S #119", provider_category: "groceries", amount: -6342 },
-    { merchant: "Blue Bottle Coffee", description: "BLUE BOTTLE COFFEE HAYES", provider_category: "dining", amount: -1275 },
-    { merchant: "Venmo", description: "VENMO PAYMENT 1029384", provider_category: null, amount: -4500 },
-    { merchant: "REI", description: "REI #127 SAN FRANCISCO", provider_category: "shopping", amount: -12899 },
+  const review: {
+    merchant: string;
+    description: string;
+    provider_category: string | null;
+    amount: number;
+    suggested: CategoryId | null;
+  }[] = [
+    { merchant: "Trader Joe's", description: "TRADER JOE S #119", provider_category: "groceries", amount: -6342, suggested: 2 },
+    { merchant: "Blue Bottle Coffee", description: "BLUE BOTTLE COFFEE HAYES", provider_category: "dining", amount: -1275, suggested: 5 },
+    { merchant: "Venmo", description: "VENMO PAYMENT 1029384", provider_category: null, amount: -4500, suggested: null },
+    { merchant: "REI", description: "REI #127 SAN FRANCISCO", provider_category: "shopping", amount: -12899, suggested: 6 },
   ];
   review.forEach((r, i) => {
-    push({
-      account: i % 2 === 0 ? 2 : 4,
-      date: isoDate(thisMonth, Math.max(1, todayDay - i)),
-      amount: r.amount,
-      merchant: r.merchant,
-      description: r.description,
-      provider_category: r.provider_category,
-      category: null,
-      categorization: "Uncategorized",
-    });
+    push(
+      {
+        account: i % 2 === 0 ? 2 : 4,
+        date: isoDate(thisMonth, Math.max(1, todayDay - i)),
+        amount: r.amount,
+        merchant: r.merchant,
+        description: r.description,
+        provider_category: r.provider_category,
+        categorization: { kind: "uncategorized" },
+      },
+      r.suggested,
+    );
   });
 
   transactions.sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1));
@@ -220,20 +230,29 @@ export function createFixtures(today: Date = new Date()): Fixtures {
     }
   }
 
+  const alex: Owner = { id: 1, name: "Alex" };
+  const sam: Owner = { id: 2, name: "Sam" };
   const synced = new Date(today.getTime() - 42 * 60 * 1000).toISOString();
   return {
     users: users.map((u) => ({ ...u })),
     passwords: new Map(users.map((u) => [u.email, MOCK_PASSWORD])),
     enrollments: [
-      { id: 1, institution: "Chase", owner: 1, status: "Active", last_synced_at: synced },
-      { id: 2, institution: "Ally Bank", owner: 2, status: "Active", last_synced_at: synced },
-      { id: 3, institution: "Capital One", owner: 2, status: "Disconnected", last_synced_at: "2026-11-02T08:14:00Z" },
+      { id: 1, institution: "Chase", owner: alex, status: "active", last_synced_at: synced, last_error: null },
+      { id: 2, institution: "Ally Bank", owner: sam, status: "active", last_synced_at: synced, last_error: null },
+      {
+        id: 3,
+        institution: "Capital One",
+        owner: sam,
+        status: "disconnected",
+        last_synced_at: "2026-11-02T08:14:00Z",
+        last_error: "Teller reports the enrollment is disconnected.",
+      },
     ],
     accounts: [
-      { id: 1, name: "Chase Total Checking", type: "Depository", last4: "4421", owner: 1, balance: 1284350 },
-      { id: 2, name: "Chase Sapphire Preferred", type: "Credit", last4: "9013", owner: 1, balance: -184233 },
-      { id: 3, name: "Ally Online Savings", type: "Depository", last4: "7730", owner: 2, balance: 3120000 },
-      { id: 4, name: "Capital One Quicksilver", type: "Credit", last4: "5512", owner: 2, balance: -61290 },
+      { id: 1, name: "Chase Total Checking", type: "depository", subtype: "checking", last4: "4421", institution: "Chase", owner: alex, balance: 1284350 },
+      { id: 2, name: "Chase Sapphire Preferred", type: "credit", subtype: "credit_card", last4: "9013", institution: "Chase", owner: alex, balance: -184233 },
+      { id: 3, name: "Ally Online Savings", type: "depository", subtype: "savings", last4: "7730", institution: "Ally Bank", owner: sam, balance: 3120000 },
+      { id: 4, name: "Capital One Quicksilver", type: "credit", subtype: "credit_card", last4: "5512", institution: "Capital One", owner: sam, balance: -61290 },
     ],
     categories: categories.map((c) => ({ ...c })),
     rules: rules.map((r) => ({ ...r })),

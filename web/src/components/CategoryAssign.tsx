@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useCategorize } from "../api/queries";
-import type { Category, CategoryId, Transaction } from "../api/types";
+import type { Category, CategoryId, Transaction } from "../api/generated";
 import { CategorySelect } from "./CategorySelect";
 import { Button, errorMessage } from "./ui";
 
