@@ -3,7 +3,7 @@ import { useAccounts, useCategories, useDashboard } from "../api/queries";
 import type { Category, Transaction } from "../api/generated";
 import { Amount, MerchantAvatar } from "../components/Amount";
 import { MonthSwitcher, OwnerSwitch } from "../components/filters";
-import { Card, cx, EmptyState, ErrorState, PageHeader, Skeleton } from "../components/ui";
+import { Card, cx, EmptyState, ErrorState, PageHeader, Skeleton, TransferBadge } from "../components/ui";
 import { useMonthParam, useOwnerParam } from "../hooks/filters";
 import { useHousehold } from "../hooks/household";
 import { formatMonth, formatDay } from "../lib/month";
@@ -21,17 +21,21 @@ function RecentTransactions({ recent, categories }: { recent: Transaction[]; cat
     <ul className="divide-y divide-border pb-2">
       {recent.map((tx) => {
         const category = tx.category === null ? undefined : byId.get(tx.category);
+        const transfer = tx.categorization.kind === "transfer";
         return (
           <li key={tx.id} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
             <MerchantAvatar name={tx.merchant} color={category?.color} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{tx.merchant}</p>
+              <p className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-sm font-medium">{tx.merchant}</span>
+                {transfer && <TransferBadge />}
+              </p>
               <p className="truncate text-xs text-muted">
                 {category?.name ?? "Needs review"} · {formatDay(tx.date)}
                 {tx.status === "pending" ? " · Pending" : ""}
               </p>
             </div>
-            <Amount cents={tx.amount} className="text-sm" />
+            <Amount cents={tx.amount} muted={transfer} className="text-sm" />
           </li>
         );
       })}

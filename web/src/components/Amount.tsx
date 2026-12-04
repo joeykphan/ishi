@@ -2,10 +2,22 @@ import type { Money } from "../api/generated";
 import { formatMoney, type MoneyStyle } from "../lib/money";
 import { cx } from "./ui";
 
-export function Amount({ cents, style = "full", className }: { cents: Money; style?: MoneyStyle; className?: string }) {
+/** A signed amount. `muted` greys out money that only moved between the household's own accounts. */
+export function Amount({
+  cents,
+  style = "full",
+  className,
+  muted = false,
+}: {
+  cents: Money;
+  style?: MoneyStyle;
+  className?: string;
+  muted?: boolean;
+}) {
   const inflow = cents > 0;
+  const color = muted ? "text-muted" : inflow ? "text-good-ink" : "text-text";
   return (
-    <span className={cx("tnum whitespace-nowrap", inflow ? "text-good-ink" : "text-text", className)}>
+    <span className={cx("tnum whitespace-nowrap", color, className)}>
       {inflow ? "+" : ""}
       {formatMoney(Math.abs(cents), style)}
     </span>

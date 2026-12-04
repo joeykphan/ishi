@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { recordRequests, renderApp } from "../test/render";
 
@@ -18,5 +18,26 @@ describe("transactions", () => {
     await waitFor(() => {
       expect(screen.getByRole("combobox", { name: "Category for Venmo" })).toHaveDisplayValue("Shopping");
     });
+  });
+
+  it("marks a card payment as a transfer and names the account on the other side", async () => {
+    renderApp("/transactions?month=2026-12&q=autopay");
+
+    const list = await screen.findByRole("list", { name: "Transactions" });
+    const row = (await within(list).findByText("Chase Card Autopay")).closest("li");
+    if (row === null) throw new Error("no row for the card payment");
+    expect(within(row).getByTitle("Transfer between your accounts")).toBeInTheDocument();
+    expect(within(row).getByText("Transfer with Chase Sapphire Preferred ··9013")).toBeInTheDocument();
+    expect(within(row).getByRole("combobox", { name: "Category for Chase Card Autopay" })).toHaveDisplayValue(
+      "Credit Card Payment",
+    );
+  });
+
+  it("says when a category came from the bank's own label", async () => {
+    renderApp("/transactions?month=2026-12&q=target");
+
+    const list = await screen.findByRole("list", { name: "Transactions" });
+    const notes = await within(list).findAllByText("From bank category “shopping”");
+    expect(notes.length).toBeGreaterThan(0);
   });
 });

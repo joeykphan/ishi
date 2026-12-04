@@ -196,6 +196,8 @@ pub struct Transaction {
     /// The classifier's best guess for an uncategorized transaction, even below the
     /// auto-categorize threshold. Null otherwise.
     pub suggested_category: Option<CategoryId>,
+    /// For a transfer, the account that holds the other half. Null otherwise.
+    pub transfer_account: Option<AccountId>,
 }
 
 /// `GET /api/transactions` query. Every filter is optional.

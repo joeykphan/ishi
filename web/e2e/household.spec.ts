@@ -73,25 +73,66 @@ test("a household links a bank, sorts spending, and budgets", async ({ page }) =
     await expect(page.getByRole("list", { name: "Transactions" }).getByText("Safeway").first()).toBeVisible();
   });
 
+  await test.step("the first sync fills in categories from the bank", async () => {
+    await page.getByLabel("Search transactions").fill("safeway");
+    const list = page.getByRole("list", { name: "Transactions" });
+    await expect(list.getByText("From bank category “groceries”").first()).toBeVisible();
+    await expect(list.getByText("Needs review", { exact: true })).toHaveCount(0);
+  });
+
   await test.step("categorize with 'always' and see the review count drop", async () => {
     await page.getByRole("link", { name: "Dashboard" }).first().click();
     await expect(kpi(page, "Needs review")).not.toHaveText("0");
     const before = Number(await kpi(page, "Needs review").textContent());
-    const safeway = await api<TransactionPage>(page, "/api/transactions?q=safeway&uncategorized=true");
-    expect(safeway.items.length).toBeGreaterThan(1);
+    const venmo = await api<TransactionPage>(page, "/api/transactions?q=venmo&uncategorized=true");
+    expect(venmo.items.length).toBeGreaterThan(1);
 
     await page.getByRole("link", { name: "Transactions" }).first().click();
-    await page.getByLabel("Search transactions").fill("safeway");
-    await page.getByLabel("Category for Safeway").first().selectOption("Groceries");
-    await page.getByRole("button", { name: "Always categorize Safeway as Groceries" }).click();
+    await page.getByLabel("Search transactions").fill("venmo");
+    await page.getByLabel("Category for Venmo").first().selectOption("Entertainment");
+    await page.getByRole("button", { name: "Always categorize Venmo as Entertainment" }).click();
     const list = page.getByRole("list", { name: "Transactions" });
     await expect(list.getByText("Set by hand", { exact: true }).first()).toBeVisible();
     await expect(list.getByText("Needs review", { exact: true })).toHaveCount(0);
 
     await page.getByRole("link", { name: "Dashboard" }).first().click();
-    await expect(kpi(page, "Needs review")).toHaveText(String(before - safeway.items.length));
+    await expect(kpi(page, "Needs review")).toHaveText(String(before - venmo.items.length));
     await page.getByRole("link", { name: "Categories" }).first().click();
-    await expect(page.getByText("“Safeway”")).toBeVisible();
+    await expect(page.getByText("“Venmo”")).toBeVisible();
+  });
+
+  await test.step("paying the credit card does not count as spending", async () => {
+    await page.getByRole("link", { name: "Dashboard" }).first().click();
+    const spentBefore = await kpi(page, "Spent").textContent();
+    const reviewBefore = await kpi(page, "Needs review").textContent();
+    // Teller signs a card payment negative on both the checking account and the card.
+    for (const [account, description] of [
+      ["acc_alex_checking", "PAYMENT TO CASH REWARDS VISA"],
+      ["acc_alex_card", "PAYMENT THANK YOU"],
+    ]) {
+      const added = await page.request.post(`${FAKE_TELLER_URL}/_admin/transactions`, {
+        data: { account_id: account, amount: "-250.00", description, category: "loan" },
+      });
+      expect(added.status()).toBe(201);
+    }
+
+    await syncNow(page, /Sync finished\. 2 new transactions,/);
+    await page.getByRole("link", { name: "Transactions" }).first().click();
+    await page.getByLabel("Search transactions").fill("payment to cash rewards");
+    const row = page
+      .getByRole("list", { name: "Transactions" })
+      .getByRole("listitem")
+      .filter({ hasText: "PAYMENT TO CASH REWARDS VISA" })
+      .filter({ hasText: "$250.00" });
+    await expect(row.getByTitle("Transfer between your accounts")).toBeVisible();
+    await expect(row.getByText("Transfer with Cash Rewards Visa ··9876")).toBeVisible();
+    await expect(row.getByLabel("Category for PAYMENT TO CASH REWARDS VISA").locator("option:checked")).toHaveText(
+      "Credit Card Payment",
+    );
+
+    await page.getByRole("link", { name: "Dashboard" }).first().click();
+    await expect(kpi(page, "Spent")).toHaveText(spentBefore ?? "");
+    await expect(kpi(page, "Needs review")).toHaveText(reviewBefore ?? "");
   });
 
   await test.step("set a budget and see left to spend", async () => {
@@ -115,17 +156,18 @@ test("a household links a bank, sorts spending, and budgets", async ({ page }) =
       data: {
         account_id: "acc_alex_checking",
         amount: "-42.10",
-        description: "SAFEWAY #9999 BERKELEY CA",
-        counterparty: "Safeway",
+        description: "VENMO *SAM RIVERA",
+        counterparty: "Venmo",
+        category: "general",
       },
     });
     expect(added.status()).toBe(201);
 
     await syncNow(page, /Sync finished\. 1 new transaction,/);
     await page.getByRole("link", { name: "Transactions" }).first().click();
-    await page.getByLabel("Search transactions").fill("safeway");
+    await page.getByLabel("Search transactions").fill("venmo");
     const row = page.getByRole("listitem").filter({ hasText: "$42.10" });
-    await expect(row.getByLabel("Category for Safeway").locator("option:checked")).toHaveText("Groceries");
+    await expect(row.getByLabel("Category for Venmo").locator("option:checked")).toHaveText("Entertainment");
     await expect(row.getByText("Rule", { exact: true })).toBeVisible();
   });
 

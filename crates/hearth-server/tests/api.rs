@@ -532,6 +532,7 @@ async fn card_payments_and_moves_between_spouses_are_transfers() {
         assert_eq!(other["categorization"]["counterpart"], t["id"]);
         assert_eq!(amount(&other), -amount(t));
         assert_ne!(other["account"], t["account"]);
+        assert_eq!(t["transfer_account"], other["account"]);
     }
 
     let sent: Vec<&Value> = txs

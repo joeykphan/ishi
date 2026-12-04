@@ -207,6 +207,7 @@ export const handlers = [
       tx.category = body.category_id;
       tx.categorization = { kind: "manual", category: body.category_id, by: currentOwner().id };
       tx.suggested_category = null;
+      tx.transfer_account = null;
       if (body.create_rule === true) {
         addRule(state, {
           matcher: { type: "merchant_equals", value: tx.merchant },

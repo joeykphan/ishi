@@ -41,6 +41,7 @@ export const categories: Category[] = [
   { id: 8, name: "Health", kind: "expense", group: "Lifestyle", color: "#008a17", archived: false },
   { id: 9, name: "Paycheck", kind: "income", group: "Income", color: "#008a17", archived: false },
   { id: 10, name: "Transfers", kind: "transfer", group: "Transfers", color: "#8a8a8a", archived: false },
+  { id: 11, name: "Credit Card Payment", kind: "transfer", group: "Transfers", color: "#64748b", archived: false },
 ];
 
 const assignedBase: Record<number, number> = {
@@ -115,17 +116,35 @@ export function createFixtures(today: Date = new Date()): Fixtures {
   const transactions: Transaction[] = [];
   let nextId = 1;
 
-  type Draft = Omit<Transaction, "id" | "status" | "category" | "suggested_category">;
-  const push = (tx: Draft, suggested: CategoryId | null = null) => {
+  type Draft = Omit<Transaction, "id" | "status" | "category" | "suggested_category" | "transfer_account">;
+  const push = (tx: Draft, suggested: CategoryId | null = null): Transaction => {
     const recent = tx.date >= isoDate(thisMonth, Math.max(1, todayDay - 1));
     const { categorization } = tx;
-    transactions.push({
+    const created: Transaction = {
       ...tx,
       id: nextId++,
       status: recent && tx.amount < 0 ? "pending" : "posted",
       category: categorization.kind === "uncategorized" ? null : categorization.category,
       suggested_category: categorization.kind === "uncategorized" ? suggested : null,
-    });
+      transfer_account: null,
+    };
+    transactions.push(created);
+    return created;
+  };
+
+  // Both halves of a transfer between household accounts, linked to each other as the server links them.
+  type Half = Pick<Transaction, "account" | "date" | "merchant" | "description">;
+  const pushTransfer = (from: Half, to: Half, amount: number, category: CategoryId) => {
+    const out = push({ ...from, amount: -amount, provider_category: "loan", categorization: { kind: "uncategorized" } });
+    const into = push({ ...to, amount, provider_category: "loan", categorization: { kind: "uncategorized" } });
+    for (const [tx, other] of [
+      [out, into],
+      [into, out],
+    ] as const) {
+      tx.category = category;
+      tx.categorization = { kind: "transfer", category, counterpart: other.id };
+      tx.transfer_account = other.account;
+    }
   };
 
   const accountFor = (category: CategoryId) => {
@@ -140,6 +159,7 @@ export function createFixtures(today: Date = new Date()): Fixtures {
     if (rule) return { kind: "rule", category, rule: rule.id };
     if (merchant === "Uber") return { kind: "rule", category, rule: 2 };
     if (merchant === "PG&E") return { kind: "rule", category, rule: 3 };
+    if (merchant === "CVS" || merchant === "AMC Theatres" || merchant === "Target") return { kind: "provider", category };
     if (rand() < 0.2) return { kind: "manual", category, by: 1 };
     return { kind: "model", category, confidence: Math.round((0.72 + rand() * 0.26) * 100) / 100 };
   };
@@ -168,10 +188,22 @@ export function createFixtures(today: Date = new Date()): Fixtures {
         provider_category: "income", categorization: { kind: "model", category: 9, confidence: 0.95 },
       });
     }
-    fixed(25, {
-      account: 1, amount: -150000, merchant: "Transfer to Ally", description: "ONLINE TRANSFER TO ALLY SAV",
-      provider_category: "transfer", categorization: { kind: "manual", category: 10, by: 1 },
-    });
+    if (lastDay >= 26) {
+      pushTransfer(
+        { account: 1, date: isoDate(month, 25), merchant: "Transfer to Ally", description: "ONLINE TRANSFER TO ALLY SAV" },
+        { account: 3, date: isoDate(month, 26), merchant: "Transfer from Chase", description: "TRANSFER FROM CHASE XXXX4421" },
+        150000,
+        10,
+      );
+    }
+    if (lastDay >= 18) {
+      pushTransfer(
+        { account: 1, date: isoDate(month, 18), merchant: "Chase Card Autopay", description: "CHASE CREDIT CRD AUTOPAY" },
+        { account: 2, date: isoDate(month, 18), merchant: "Payment Thank You", description: "AUTOMATIC PAYMENT - THANK YOU" },
+        180000,
+        11,
+      );
+    }
 
     for (const m of merchants) {
       const count = Math.max(0, Math.round(m.perMonth + (rand() - 0.5) * 2));

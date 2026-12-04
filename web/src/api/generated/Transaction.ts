@@ -22,4 +22,8 @@ category: CategoryId | null, categorization: Categorization,
  * The classifier's best guess for an uncategorized transaction, even below the
  * auto-categorize threshold. Null otherwise.
  */
-suggested_category: CategoryId | null, };
+suggested_category: CategoryId | null, 
+/**
+ * For a transfer, the account that holds the other half. Null otherwise.
+ */
+transfer_account: AccountId | null, };

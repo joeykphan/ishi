@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAccounts, useCategories, useTransactionPages } from "../api/queries";
-import type { TransactionQuery } from "../api/generated";
+import type { AccountId, TransactionQuery } from "../api/generated";
 import { Amount } from "../components/Amount";
 import { CategoryAssign } from "../components/CategoryAssign";
 import { CategorySelect } from "../components/CategorySelect";
 import { MonthSwitcher, OwnerSwitch } from "../components/filters";
 import { Icon } from "../components/icons";
-import { Button, Card, cx, EmptyState, ErrorState, fieldBase, LoadingRows, PageHeader } from "../components/ui";
+import { Button, Card, cx, EmptyState, ErrorState, fieldBase, LoadingRows, PageHeader, TransferBadge } from "../components/ui";
 import { useMonthParam, useOwnerParam } from "../hooks/filters";
-import { categorizationLabel } from "../lib/domain";
+import { categorizationNote } from "../lib/domain";
 import { formatDay } from "../lib/month";
 
 function useParam(name: string): [string | null, (value: string | null) => void] {
@@ -79,6 +79,10 @@ export function TransactionsPage() {
   const allCategories = categories.data ?? [];
   const byCategory = new Map(allCategories.map((c) => [c.id, c]));
   const byAccount = new Map((accounts.data ?? []).map((a) => [a.id, a]));
+  const accountLabel = (id: AccountId) => {
+    const a = byAccount.get(id);
+    return a && `${a.name} ··${a.last4}`;
+  };
   const rows = pages.data?.pages.flatMap((p) => p.items) ?? [];
   const filtered = category !== null || account !== null || uncategorized === "1" || (q ?? "") !== "";
 
@@ -171,6 +175,7 @@ export function TransactionsPage() {
               {rows.map((tx) => {
                 const cat = tx.category === null ? undefined : byCategory.get(tx.category);
                 const acct = byAccount.get(tx.account);
+                const transfer = tx.categorization.kind === "transfer";
                 return (
                   <li
                     key={tx.id}
@@ -178,7 +183,10 @@ export function TransactionsPage() {
                   >
                     <span className="hidden pt-0.5 whitespace-nowrap text-muted tnum md:block">{formatDay(tx.date)}</span>
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{tx.merchant}</p>
+                      <p className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-medium">{tx.merchant}</span>
+                        {transfer && <TransferBadge />}
+                      </p>
                       <p className="truncate text-xs text-muted">
                         <span className="md:hidden">{formatDay(tx.date)} · </span>
                         {acct ? `${acct.name} ··${acct.last4}` : tx.description}
@@ -188,10 +196,14 @@ export function TransactionsPage() {
                     <div className="col-span-2 row-start-2 min-w-0 md:col-span-1 md:col-start-3 md:row-start-1">
                       <CategoryAssign transaction={tx} categories={allCategories} />
                       <p className="mt-1 text-[11px] text-faint">
-                        {cat ? categorizationLabel(tx.categorization) : "Needs review"}
+                        {cat ? categorizationNote(tx, accountLabel) : "Needs review"}
                       </p>
                     </div>
-                    <Amount cents={tx.amount} className="text-right font-medium md:col-start-4 md:row-start-1" />
+                    <Amount
+                      cents={tx.amount}
+                      muted={transfer}
+                      className="text-right font-medium md:col-start-4 md:row-start-1"
+                    />
                   </li>
                 );
               })}

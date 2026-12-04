@@ -89,7 +89,8 @@ export function addRule(state: MockState, rule: RuleInput): Rule {
   };
   state.rules.push(created);
   for (const tx of state.transactions) {
-    if (tx.categorization.kind !== "uncategorized" && tx.categorization.kind !== "model") continue;
+    const { kind } = tx.categorization;
+    if (kind !== "uncategorized" && kind !== "model" && kind !== "provider") continue;
     if (!ruleMatches(created, tx)) continue;
     tx.category = created.category;
     tx.categorization = { kind: "rule", category: created.category, rule: created.id };

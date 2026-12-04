@@ -168,6 +168,19 @@ export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNod
   );
 }
 
+/** Marks one half of a transfer between the household's own accounts. */
+export function TransferBadge() {
+  return (
+    <span
+      title="Transfer between your accounts"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted"
+    >
+      <Icon name="transfer" width={11} height={11} strokeWidth={2.5} />
+      Transfer
+    </span>
+  );
+}
+
 export function Swatch({ color, className }: { color: string; className?: string }) {
   return <span aria-hidden="true" className={cx("inline-block size-2.5 shrink-0 rounded-full", className)} style={{ background: color }} />;
 }

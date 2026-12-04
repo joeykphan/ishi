@@ -1,4 +1,4 @@
-import type { Alert, Categorization, Pace, RuleMatch } from "../api/generated";
+import type { AccountId, Alert, Categorization, Pace, RuleMatch, Transaction } from "../api/generated";
 
 export type Tone = "neutral" | "good" | "warning" | "critical";
 
@@ -59,6 +59,19 @@ export function categorizationLabel(categorization: Categorization): string {
       return exhaustive;
     }
   }
+}
+
+/** The note under a transaction's category: who decided it, with the bank's label or the other account where known. */
+export function categorizationNote(tx: Transaction, accountName: (id: AccountId) => string | undefined): string {
+  const { categorization } = tx;
+  if (categorization.kind === "provider" && tx.provider_category !== null) {
+    return `From bank category “${tx.provider_category}”`;
+  }
+  if (categorization.kind === "transfer" && tx.transfer_account !== null) {
+    const other = accountName(tx.transfer_account);
+    if (other !== undefined) return `Transfer with ${other}`;
+  }
+  return categorizationLabel(categorization);
 }
 
 export type MatchKind = RuleMatch["type"];

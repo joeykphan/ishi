@@ -23,7 +23,8 @@ fn corrupt(what: String) -> sqlx::Error {
 
 /// Columns every transaction query selects. Use with `FROM transactions t`.
 pub(crate) const TX_COLUMNS: &str = "t.id, t.account_id, t.date, t.amount, t.status, t.merchant, t.description, \
-     t.provider_category, t.categorization, t.category_id, t.categorized_by, t.rule_id, t.confidence, t.transfer_id";
+     t.provider_category, t.categorization, t.category_id, t.categorized_by, t.rule_id, t.confidence, t.transfer_id, \
+     (SELECT p.account_id FROM transactions p WHERE p.id = t.transfer_id) AS transfer_account_id";
 
 #[derive(Debug, FromRow)]
 pub(crate) struct TxRow {
@@ -41,6 +42,7 @@ pub(crate) struct TxRow {
     pub rule_id: Option<i64>,
     pub confidence: Option<f64>,
     pub transfer_id: Option<i64>,
+    pub transfer_account_id: Option<i64>,
 }
 
 pub(crate) fn status_str(status: TxStatus) -> &'static str {
@@ -127,6 +129,7 @@ impl TxRow {
             category: categorization.category(),
             categorization,
             suggested_category,
+            transfer_account: self.transfer_account_id.map(AccountId),
         })
     }
 }
