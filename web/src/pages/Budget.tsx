@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { useApplySuggestions, useBudget, useCategories, useSetAssigned } from "../api/queries";
 import type { Alert, BudgetLineView, Category, Month } from "../api/generated";
 import { MonthSwitcher } from "../components/filters";
@@ -35,7 +36,10 @@ function AssignedInput({ line, name, month }: { line: BudgetLineView; name: stri
         )}
         value={draft ?? formatMoney(line.assigned)}
         onFocus={(e) => {
-          setDraft(centsToInput(line.assigned));
+          // Render the raw amount before selecting it, or the re-render drops the selection.
+          flushSync(() => {
+            setDraft(centsToInput(line.assigned));
+          });
           e.target.select();
         }}
         onChange={(e) => {
