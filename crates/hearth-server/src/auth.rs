@@ -158,6 +158,26 @@ pub(crate) async fn me(
     Ok(axum::Json(load_me(&state, id).await?))
 }
 
+/// `GET /api/users`: every household member.
+pub(crate) async fn list_users(
+    State(state): State<AppState>,
+    _: CurrentUser,
+) -> ApiResult<axum::Json<Vec<Me>>> {
+    let rows: Vec<(i64, String, String)> =
+        sqlx::query_as("SELECT id, name, email FROM users ORDER BY id")
+            .fetch_all(&state.db)
+            .await?;
+    Ok(axum::Json(
+        rows.into_iter()
+            .map(|(id, name, email)| Me {
+                id: UserId(id),
+                name,
+                email,
+            })
+            .collect(),
+    ))
+}
+
 /// `POST /api/users`. Open while the household has no users; afterwards a logged-in
 /// user adds the other member.
 pub(crate) async fn create_user(

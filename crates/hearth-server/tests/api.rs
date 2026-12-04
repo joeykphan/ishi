@@ -280,6 +280,15 @@ async fn adding_second_user() {
         (StatusCode::CONFLICT, Some("conflict"))
     );
 
+    let users = h.get("/users").await;
+    let names: Vec<_> = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Alex", "Sam"]);
+
     let sam_client = new_client();
     let (status, me) = h
         .call_with(

@@ -20,7 +20,7 @@ fn router(state: AppState, web_dist: &Path) -> Router {
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/me", get(auth::me))
-        .route("/users", post(auth::create_user))
+        .route("/users", get(auth::list_users).post(auth::create_user))
         .route(
             "/enrollments",
             get(routes::list_enrollments).post(routes::link_enrollment),
