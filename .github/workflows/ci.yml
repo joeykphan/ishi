@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -185,6 +185,7 @@ jobs:
         with:
           cache-key: coverage
           tools: nextest llvm-cov
+      - run: cargo llvm-cov clean --workspace
       - run: cargo llvm-cov nextest --workspace --all-features --locked --no-report
       - name: Write the cobertura report
         run: cargo llvm-cov report --cobertura --output-path target/llvm-cov-target/cobertura.xml
