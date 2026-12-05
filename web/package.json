@@ -2,6 +2,7 @@
   "name": "ishi-web",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "dev": "vite",
     "dev:mock": "VITE_API_MOCK=msw vite",
