@@ -9,6 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest",
     "e2e": "playwright test",
     "screenshots": "node scripts/screenshots.mjs"
@@ -37,6 +39,7 @@
     "jsdom": "^31.0.1",
     "msw": "^3.0.8",
     "playwright": "^1.65.2",
+    "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
