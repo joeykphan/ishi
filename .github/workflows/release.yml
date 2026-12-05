@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  image-prod:
+    name: build image / prod
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      target: prod
+      push: true
+      tags: |
+        type=semver,pattern={{version}}
+        type=semver,pattern={{major}}.{{minor}}
+        type=semver,pattern={{major}}
+        type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+  release:
+    name: release
+    needs: image-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: read
+    env:
+      REF: ${{ needs.image-prod.outputs.image }}@${{ needs.image-prod.outputs.digest }}
+      SBOM: ishi-prod-${{ github.ref_name }}.cdx.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker pull --quiet "$REF"
+      - name: Write the CycloneDX SBOM
+        uses: ./.github/actions/trivy
+        with:
+          args: image --format cyclonedx --output ishi-prod-${{ github.ref_name }}.cdx.json ${{ needs.image-prod.outputs.image }}@${{ needs.image-prod.outputs.digest }}
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          printf '## Container image\n\n    docker pull %s\n\nThe CycloneDX SBOM for this image is attached.\n' "$REF" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$SBOM" --verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md"
