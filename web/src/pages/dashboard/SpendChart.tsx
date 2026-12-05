@@ -17,7 +17,16 @@ import { addMonths, daysInMonth, shortMonth } from "../../lib/month";
 function LineKey({ color, dashed = false }: { color: string; dashed?: boolean }) {
   return (
     <svg width="14" height="4" aria-hidden="true" className="shrink-0">
-      <line x1="0" y1="2" x2="14" y2="2" stroke={color} strokeWidth="2" strokeLinecap="round" strokeDasharray={dashed ? "3 3" : undefined} />
+      <line
+        x1="0"
+        y1="2"
+        x2="14"
+        y2="2"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={dashed ? "3 3" : undefined}
+      />
     </svg>
   );
 }
@@ -74,7 +83,17 @@ function niceTicks(max: number): number[] {
   return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step);
 }
 
-function EndDot({ cx, cy, index, lastIndex }: { cx: number | undefined; cy: number | undefined; index: number; lastIndex: number }) {
+function EndDot({
+  cx,
+  cy,
+  index,
+  lastIndex,
+}: {
+  cx: number | undefined;
+  cy: number | undefined;
+  index: number;
+  lastIndex: number;
+}) {
   if (index !== lastIndex || cx === undefined || cy === undefined) return null;
   return <circle cx={cx} cy={cy} r={4.5} fill="var(--chart-this)" stroke="var(--surface)" strokeWidth={2} />;
 }
@@ -132,7 +151,9 @@ export function SpendChart({ data, month, budget }: { data: DailyPoint[]; month:
             strokeWidth={2}
             fill="var(--chart-this)"
             fillOpacity={0.1}
-            dot={(props) => <EndDot key={props.index} cx={props.cx} cy={props.cy} index={props.index} lastIndex={lastIndex} />}
+            dot={(props) => (
+              <EndDot key={props.index} cx={props.cx} cy={props.cy} index={props.index} lastIndex={lastIndex} />
+            )}
             activeDot={{ r: 4.5, stroke: "var(--surface)", strokeWidth: 2 }}
             isAnimationActive={false}
             connectNulls={false}

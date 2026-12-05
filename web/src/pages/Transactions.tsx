@@ -7,7 +7,17 @@ import { CategoryAssign } from "../components/CategoryAssign";
 import { CategorySelect } from "../components/CategorySelect";
 import { MonthSwitcher, OwnerSwitch } from "../components/filters";
 import { Icon } from "../components/icons";
-import { Button, Card, cx, EmptyState, ErrorState, fieldBase, LoadingRows, PageHeader, TransferBadge } from "../components/ui";
+import {
+  Button,
+  Card,
+  cx,
+  EmptyState,
+  ErrorState,
+  fieldBase,
+  LoadingRows,
+  PageHeader,
+  TransferBadge,
+} from "../components/ui";
 import { useMonthParam, useOwnerParam } from "../hooks/filters";
 import { categorizationNote } from "../lib/domain";
 import { formatDay } from "../lib/month";
@@ -158,7 +168,9 @@ export function TransactionsPage() {
           <ErrorState error={pages.error} onRetry={() => void pages.refetch()} />
         ) : rows.length === 0 ? (
           <EmptyState icon="search" title={filtered ? "No matching transactions" : "No transactions this month"}>
-            {filtered ? "Try a different search or clear the filters." : "Transactions appear here after your banks sync."}
+            {filtered
+              ? "Try a different search or clear the filters."
+              : "Transactions appear here after your banks sync."}
           </EmptyState>
         ) : (
           <div className={cx("text-sm transition-opacity", pages.isPlaceholderData && "opacity-60")}>
@@ -181,7 +193,9 @@ export function TransactionsPage() {
                     key={tx.id}
                     className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[4.5rem_minmax(0,1fr)_17rem_7rem] md:px-5"
                   >
-                    <span className="hidden pt-0.5 whitespace-nowrap text-muted tnum md:block">{formatDay(tx.date)}</span>
+                    <span className="hidden pt-0.5 whitespace-nowrap text-muted tnum md:block">
+                      {formatDay(tx.date)}
+                    </span>
                     <div className="min-w-0">
                       <p className="flex min-w-0 items-center gap-2">
                         <span className="truncate font-medium">{tx.merchant}</span>

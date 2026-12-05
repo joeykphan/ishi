@@ -66,29 +66,189 @@ type Merchant = {
 };
 
 const merchants: Merchant[] = [
-  { merchant: "Whole Foods", description: "WHOLEFDS MKT #10234", providerCategory: "groceries", category: 2, perMonth: 5, min: 4500, max: 16000 },
-  { merchant: "Trader Joe's", description: "TRADER JOE S #552", providerCategory: "groceries", category: 2, perMonth: 4, min: 3000, max: 9500 },
-  { merchant: "Costco", description: "COSTCO WHSE #0481", providerCategory: "groceries", category: 2, perMonth: 1, min: 12000, max: 26000 },
-  { merchant: "PG&E", description: "PG&E WEB ONLINE PMT", providerCategory: "utilities", category: 3, perMonth: 1, min: 11000, max: 17000 },
-  { merchant: "Comcast", description: "COMCAST XFINITY 800-266", providerCategory: "utilities", category: 3, perMonth: 1, min: 8900, max: 8900 },
-  { merchant: "Uber", description: "UBER *TRIP HELP.UBER.COM", providerCategory: "transportation", category: 4, perMonth: 4, min: 1400, max: 4200 },
-  { merchant: "Shell", description: "SHELL OIL 57444", providerCategory: "fuel", category: 4, perMonth: 2, min: 4200, max: 6800 },
-  { merchant: "Tartine", description: "TARTINE BAKERY SF", providerCategory: "dining", category: 5, perMonth: 3, min: 1800, max: 4800 },
-  { merchant: "Nopa", description: "NOPA RESTAURANT", providerCategory: "dining", category: 5, perMonth: 2, min: 7000, max: 16000 },
-  { merchant: "Starbucks", description: "STARBUCKS STORE 09912", providerCategory: "dining", category: 5, perMonth: 5, min: 550, max: 1400 },
-  { merchant: "Amazon", description: "AMZN Mktp US*2K41", providerCategory: "shopping", category: 6, perMonth: 4, min: 1500, max: 9000 },
-  { merchant: "Target", description: "TARGET 00012345", providerCategory: "shopping", category: 6, perMonth: 1, min: 3000, max: 12000 },
-  { merchant: "Netflix", description: "NETFLIX.COM", providerCategory: "entertainment", category: 7, perMonth: 1, min: 2299, max: 2299 },
-  { merchant: "Spotify", description: "SPOTIFY USA", providerCategory: "entertainment", category: 7, perMonth: 1, min: 1699, max: 1699 },
-  { merchant: "AMC Theatres", description: "AMC 1000 VAN NESS", providerCategory: "entertainment", category: 7, perMonth: 1, min: 3200, max: 5400 },
-  { merchant: "CVS", description: "CVS/PHARMACY #09871", providerCategory: "health", category: 8, perMonth: 1, min: 1200, max: 6500 },
+  {
+    merchant: "Whole Foods",
+    description: "WHOLEFDS MKT #10234",
+    providerCategory: "groceries",
+    category: 2,
+    perMonth: 5,
+    min: 4500,
+    max: 16000,
+  },
+  {
+    merchant: "Trader Joe's",
+    description: "TRADER JOE S #552",
+    providerCategory: "groceries",
+    category: 2,
+    perMonth: 4,
+    min: 3000,
+    max: 9500,
+  },
+  {
+    merchant: "Costco",
+    description: "COSTCO WHSE #0481",
+    providerCategory: "groceries",
+    category: 2,
+    perMonth: 1,
+    min: 12000,
+    max: 26000,
+  },
+  {
+    merchant: "PG&E",
+    description: "PG&E WEB ONLINE PMT",
+    providerCategory: "utilities",
+    category: 3,
+    perMonth: 1,
+    min: 11000,
+    max: 17000,
+  },
+  {
+    merchant: "Comcast",
+    description: "COMCAST XFINITY 800-266",
+    providerCategory: "utilities",
+    category: 3,
+    perMonth: 1,
+    min: 8900,
+    max: 8900,
+  },
+  {
+    merchant: "Uber",
+    description: "UBER *TRIP HELP.UBER.COM",
+    providerCategory: "transportation",
+    category: 4,
+    perMonth: 4,
+    min: 1400,
+    max: 4200,
+  },
+  {
+    merchant: "Shell",
+    description: "SHELL OIL 57444",
+    providerCategory: "fuel",
+    category: 4,
+    perMonth: 2,
+    min: 4200,
+    max: 6800,
+  },
+  {
+    merchant: "Tartine",
+    description: "TARTINE BAKERY SF",
+    providerCategory: "dining",
+    category: 5,
+    perMonth: 3,
+    min: 1800,
+    max: 4800,
+  },
+  {
+    merchant: "Nopa",
+    description: "NOPA RESTAURANT",
+    providerCategory: "dining",
+    category: 5,
+    perMonth: 2,
+    min: 7000,
+    max: 16000,
+  },
+  {
+    merchant: "Starbucks",
+    description: "STARBUCKS STORE 09912",
+    providerCategory: "dining",
+    category: 5,
+    perMonth: 5,
+    min: 550,
+    max: 1400,
+  },
+  {
+    merchant: "Amazon",
+    description: "AMZN Mktp US*2K41",
+    providerCategory: "shopping",
+    category: 6,
+    perMonth: 4,
+    min: 1500,
+    max: 9000,
+  },
+  {
+    merchant: "Target",
+    description: "TARGET 00012345",
+    providerCategory: "shopping",
+    category: 6,
+    perMonth: 1,
+    min: 3000,
+    max: 12000,
+  },
+  {
+    merchant: "Netflix",
+    description: "NETFLIX.COM",
+    providerCategory: "entertainment",
+    category: 7,
+    perMonth: 1,
+    min: 2299,
+    max: 2299,
+  },
+  {
+    merchant: "Spotify",
+    description: "SPOTIFY USA",
+    providerCategory: "entertainment",
+    category: 7,
+    perMonth: 1,
+    min: 1699,
+    max: 1699,
+  },
+  {
+    merchant: "AMC Theatres",
+    description: "AMC 1000 VAN NESS",
+    providerCategory: "entertainment",
+    category: 7,
+    perMonth: 1,
+    min: 3200,
+    max: 5400,
+  },
+  {
+    merchant: "CVS",
+    description: "CVS/PHARMACY #09871",
+    providerCategory: "health",
+    category: 8,
+    perMonth: 1,
+    min: 1200,
+    max: 6500,
+  },
 ];
 
 export const rules: Rule[] = [
-  { id: 1, priority: 1, matcher: { type: "merchant_equals", value: "Whole Foods" }, amount_min: null, amount_max: null, account: null, category: 2 },
-  { id: 2, priority: 2, matcher: { type: "merchant_contains", value: "Uber" }, amount_min: null, amount_max: null, account: null, category: 4 },
-  { id: 3, priority: 3, matcher: { type: "description_contains", value: "PG&E" }, amount_min: null, amount_max: null, account: null, category: 3 },
-  { id: 4, priority: 4, matcher: { type: "merchant_equals", value: "Netflix" }, amount_min: null, amount_max: null, account: null, category: 7 },
+  {
+    id: 1,
+    priority: 1,
+    matcher: { type: "merchant_equals", value: "Whole Foods" },
+    amount_min: null,
+    amount_max: null,
+    account: null,
+    category: 2,
+  },
+  {
+    id: 2,
+    priority: 2,
+    matcher: { type: "merchant_contains", value: "Uber" },
+    amount_min: null,
+    amount_max: null,
+    account: null,
+    category: 4,
+  },
+  {
+    id: 3,
+    priority: 3,
+    matcher: { type: "description_contains", value: "PG&E" },
+    amount_min: null,
+    amount_max: null,
+    account: null,
+    category: 3,
+  },
+  {
+    id: 4,
+    priority: 4,
+    matcher: { type: "merchant_equals", value: "Netflix" },
+    amount_min: null,
+    amount_max: null,
+    account: null,
+    category: 7,
+  },
 ];
 
 function random(seed: number): () => number {
@@ -135,7 +295,12 @@ export function createFixtures(today: Date = new Date()): Fixtures {
   // Both halves of a transfer between household accounts, linked to each other as the server links them.
   type Half = Pick<Transaction, "account" | "date" | "merchant" | "description">;
   const pushTransfer = (from: Half, to: Half, amount: number, category: CategoryId) => {
-    const out = push({ ...from, amount: -amount, provider_category: "loan", categorization: { kind: "uncategorized" } });
+    const out = push({
+      ...from,
+      amount: -amount,
+      provider_category: "loan",
+      categorization: { kind: "uncategorized" },
+    });
     const into = push({ ...to, amount, provider_category: "loan", categorization: { kind: "uncategorized" } });
     for (const [tx, other] of [
       [out, into],
@@ -159,7 +324,8 @@ export function createFixtures(today: Date = new Date()): Fixtures {
     if (rule) return { kind: "rule", category, rule: rule.id };
     if (merchant === "Uber") return { kind: "rule", category, rule: 2 };
     if (merchant === "PG&E") return { kind: "rule", category, rule: 3 };
-    if (merchant === "CVS" || merchant === "AMC Theatres" || merchant === "Target") return { kind: "provider", category };
+    if (merchant === "CVS" || merchant === "AMC Theatres" || merchant === "Target")
+      return { kind: "provider", category };
     if (rand() < 0.2) return { kind: "manual", category, by: 1 };
     return { kind: "model", category, confidence: Math.round((0.72 + rand() * 0.26) * 100) / 100 };
   };
@@ -173,33 +339,65 @@ export function createFixtures(today: Date = new Date()): Fixtures {
     };
 
     fixed(1, {
-      account: 1, amount: -240000, merchant: "Mission Property Mgmt", description: "ACH DEBIT MISSION PROP MGMT RENT",
-      provider_category: "home", categorization: { kind: "manual", category: 1, by: 1 },
+      account: 1,
+      amount: -240000,
+      merchant: "Mission Property Mgmt",
+      description: "ACH DEBIT MISSION PROP MGMT RENT",
+      provider_category: "home",
+      categorization: { kind: "manual", category: 1, by: 1 },
     });
     for (const day of [1, 15]) {
       fixed(day, {
-        account: 1, amount: 420000, merchant: "Acme Corp", description: "ACME CORP PAYROLL DIRECT DEP",
-        provider_category: "income", categorization: { kind: "model", category: 9, confidence: 0.97 },
+        account: 1,
+        amount: 420000,
+        merchant: "Acme Corp",
+        description: "ACME CORP PAYROLL DIRECT DEP",
+        provider_category: "income",
+        categorization: { kind: "model", category: 9, confidence: 0.97 },
       });
     }
     for (const day of [5, 20]) {
       fixed(day, {
-        account: 3, amount: 310000, merchant: "Northwind Health", description: "NORTHWIND HEALTH PAYROLL",
-        provider_category: "income", categorization: { kind: "model", category: 9, confidence: 0.95 },
+        account: 3,
+        amount: 310000,
+        merchant: "Northwind Health",
+        description: "NORTHWIND HEALTH PAYROLL",
+        provider_category: "income",
+        categorization: { kind: "model", category: 9, confidence: 0.95 },
       });
     }
     if (lastDay >= 26) {
       pushTransfer(
-        { account: 1, date: isoDate(month, 25), merchant: "Transfer to Ally", description: "ONLINE TRANSFER TO ALLY SAV" },
-        { account: 3, date: isoDate(month, 26), merchant: "Transfer from Chase", description: "TRANSFER FROM CHASE XXXX4421" },
+        {
+          account: 1,
+          date: isoDate(month, 25),
+          merchant: "Transfer to Ally",
+          description: "ONLINE TRANSFER TO ALLY SAV",
+        },
+        {
+          account: 3,
+          date: isoDate(month, 26),
+          merchant: "Transfer from Chase",
+          description: "TRANSFER FROM CHASE XXXX4421",
+        },
         150000,
         10,
       );
     }
     if (lastDay >= 18) {
       pushTransfer(
-        { account: 1, date: isoDate(month, 18), merchant: "Chase Card Autopay", description: "CHASE CREDIT CRD AUTOPAY" },
-        { account: 2, date: isoDate(month, 18), merchant: "Payment Thank You", description: "AUTOMATIC PAYMENT - THANK YOU" },
+        {
+          account: 1,
+          date: isoDate(month, 18),
+          merchant: "Chase Card Autopay",
+          description: "CHASE CREDIT CRD AUTOPAY",
+        },
+        {
+          account: 2,
+          date: isoDate(month, 18),
+          merchant: "Payment Thank You",
+          description: "AUTOMATIC PAYMENT - THANK YOU",
+        },
         180000,
         11,
       );
@@ -231,10 +429,34 @@ export function createFixtures(today: Date = new Date()): Fixtures {
     amount: number;
     suggested: CategoryId | null;
   }[] = [
-    { merchant: "Trader Joe's", description: "TRADER JOE S #119", provider_category: "groceries", amount: -6342, suggested: 2 },
-    { merchant: "Blue Bottle Coffee", description: "BLUE BOTTLE COFFEE HAYES", provider_category: "dining", amount: -1275, suggested: 5 },
-    { merchant: "Venmo", description: "VENMO PAYMENT 1029384", provider_category: null, amount: -4500, suggested: null },
-    { merchant: "REI", description: "REI #127 SAN FRANCISCO", provider_category: "shopping", amount: -12899, suggested: 6 },
+    {
+      merchant: "Trader Joe's",
+      description: "TRADER JOE S #119",
+      provider_category: "groceries",
+      amount: -6342,
+      suggested: 2,
+    },
+    {
+      merchant: "Blue Bottle Coffee",
+      description: "BLUE BOTTLE COFFEE HAYES",
+      provider_category: "dining",
+      amount: -1275,
+      suggested: 5,
+    },
+    {
+      merchant: "Venmo",
+      description: "VENMO PAYMENT 1029384",
+      provider_category: null,
+      amount: -4500,
+      suggested: null,
+    },
+    {
+      merchant: "REI",
+      description: "REI #127 SAN FRANCISCO",
+      provider_category: "shopping",
+      amount: -12899,
+      suggested: 6,
+    },
   ];
   review.forEach((r, i) => {
     push(
@@ -281,10 +503,46 @@ export function createFixtures(today: Date = new Date()): Fixtures {
       },
     ],
     accounts: [
-      { id: 1, name: "Chase Total Checking", type: "depository", subtype: "checking", last4: "4421", institution: "Chase", owner: alex, balance: 1284350 },
-      { id: 2, name: "Chase Sapphire Preferred", type: "credit", subtype: "credit_card", last4: "9013", institution: "Chase", owner: alex, balance: -184233 },
-      { id: 3, name: "Ally Online Savings", type: "depository", subtype: "savings", last4: "7730", institution: "Ally Bank", owner: sam, balance: 3120000 },
-      { id: 4, name: "Capital One Quicksilver", type: "credit", subtype: "credit_card", last4: "5512", institution: "Capital One", owner: sam, balance: -61290 },
+      {
+        id: 1,
+        name: "Chase Total Checking",
+        type: "depository",
+        subtype: "checking",
+        last4: "4421",
+        institution: "Chase",
+        owner: alex,
+        balance: 1284350,
+      },
+      {
+        id: 2,
+        name: "Chase Sapphire Preferred",
+        type: "credit",
+        subtype: "credit_card",
+        last4: "9013",
+        institution: "Chase",
+        owner: alex,
+        balance: -184233,
+      },
+      {
+        id: 3,
+        name: "Ally Online Savings",
+        type: "depository",
+        subtype: "savings",
+        last4: "7730",
+        institution: "Ally Bank",
+        owner: sam,
+        balance: 3120000,
+      },
+      {
+        id: 4,
+        name: "Capital One Quicksilver",
+        type: "credit",
+        subtype: "credit_card",
+        last4: "5512",
+        institution: "Capital One",
+        owner: sam,
+        balance: -61290,
+      },
     ],
     categories: categories.map((c) => ({ ...c })),
     rules: rules.map((r) => ({ ...r })),

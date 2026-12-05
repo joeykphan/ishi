@@ -2,7 +2,16 @@ import { useMutation } from "@tanstack/react-query";
 import { useAccounts, useEnrollments, useLinkEnrollment, useSync } from "../api/queries";
 import type { Account, Enrollment, SyncRun, UserId } from "../api/generated";
 import { Icon } from "../components/icons";
-import { Button, Card, EmptyState, ErrorState, errorMessage, LoadingRows, PageHeader, StatusBadge } from "../components/ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  errorMessage,
+  LoadingRows,
+  PageHeader,
+  StatusBadge,
+} from "../components/ui";
 import { useHousehold } from "../hooks/household";
 import { formatMoney } from "../lib/money";
 import { formatDateTime } from "../lib/month";
@@ -26,7 +35,10 @@ function SyncResult({ run }: { run: SyncRun }) {
   switch (run.outcome) {
     case "ok":
       return (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-good-soft px-4 py-2.5 text-sm text-good-ink">
+        <p
+          role="status"
+          className="mb-4 flex items-center gap-2 rounded-xl bg-good-soft px-4 py-2.5 text-sm text-good-ink"
+        >
           <Icon name="check" /> Sync finished. {counts}
         </p>
       );
@@ -41,9 +53,7 @@ function SyncResult({ run }: { run: SyncRun }) {
     case "interrupted":
       return (
         <div role="alert" className="mb-4 rounded-xl bg-critical-soft px-4 py-2.5 text-sm text-critical-ink">
-          <p>
-            {run.outcome === "partial" ? `Some banks didn't sync. ${counts}` : "Sync failed."}
-          </p>
+          <p>{run.outcome === "partial" ? `Some banks didn't sync. ${counts}` : "Sync failed."}</p>
           {run.errors.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-xs">
               {run.errors.map((e) => (
@@ -99,7 +109,11 @@ function EnrollmentRow({
         </p>
         {enrollment.last_error !== null && <p className="text-xs text-critical-ink">{enrollment.last_error}</p>}
       </div>
-      {disconnected ? <StatusBadge tone="critical">Disconnected</StatusBadge> : <StatusBadge tone="good">Connected</StatusBadge>}
+      {disconnected ? (
+        <StatusBadge tone="critical">Disconnected</StatusBadge>
+      ) : (
+        <StatusBadge tone="good">Connected</StatusBadge>
+      )}
       {disconnected &&
         (canReconnect ? (
           <Button size="sm" variant="primary" icon="link" onClick={onReconnect} disabled={busy}>
@@ -133,14 +147,33 @@ export function AccountsPage() {
   const connect = useConnectBank();
   const { me, members, nameOf } = useHousehold();
 
-  const owners: UserId[] = [...new Set([...(me ? [me.id] : []), ...members.map((m) => m.id), ...(enrollments.data ?? []).map((e) => e.owner.id)])];
+  const owners: UserId[] = [
+    ...new Set([
+      ...(me ? [me.id] : []),
+      ...members.map((m) => m.id),
+      ...(enrollments.data ?? []).map((e) => e.owner.id),
+    ]),
+  ];
 
   const actions = (
     <>
-      <Button icon="refresh" onClick={() => { sync.mutate(); }} disabled={sync.isPending}>
+      <Button
+        icon="refresh"
+        onClick={() => {
+          sync.mutate();
+        }}
+        disabled={sync.isPending}
+      >
         {sync.isPending ? "Syncing…" : "Sync now"}
       </Button>
-      <Button variant="primary" icon="plus" onClick={() => { connect.mutate(); }} disabled={connect.isPending}>
+      <Button
+        variant="primary"
+        icon="plus"
+        onClick={() => {
+          connect.mutate();
+        }}
+        disabled={connect.isPending}
+      >
         Link account
       </Button>
     </>
@@ -148,7 +181,11 @@ export function AccountsPage() {
 
   return (
     <>
-      <PageHeader title="Accounts" subtitle="Each of you links your own banks. Ishi syncs them every hour." actions={actions} />
+      <PageHeader
+        title="Accounts"
+        subtitle="Each of you links your own banks. Ishi syncs them every hour."
+        actions={actions}
+      />
       {(connect.isError || sync.isError) && (
         <p role="alert" className="mb-4 rounded-xl bg-critical-soft px-4 py-2.5 text-sm text-critical-ink">
           {errorMessage(connect.error ?? sync.error)}
@@ -161,11 +198,31 @@ export function AccountsPage() {
         </Card>
       ) : enrollments.isError || accounts.isError ? (
         <Card>
-          <ErrorState error={enrollments.error ?? accounts.error} onRetry={() => { void enrollments.refetch(); void accounts.refetch(); }} />
+          <ErrorState
+            error={enrollments.error ?? accounts.error}
+            onRetry={() => {
+              void enrollments.refetch();
+              void accounts.refetch();
+            }}
+          />
         </Card>
       ) : enrollments.data.length === 0 ? (
         <Card>
-          <EmptyState icon="bank" title="No banks linked" action={<Button variant="primary" icon="plus" onClick={() => { connect.mutate(); }}>Link your first bank</Button>}>
+          <EmptyState
+            icon="bank"
+            title="No banks linked"
+            action={
+              <Button
+                variant="primary"
+                icon="plus"
+                onClick={() => {
+                  connect.mutate();
+                }}
+              >
+                Link your first bank
+              </Button>
+            }
+          >
             Link a bank through Teller. Ishi reads transactions and balances. It can't move money.
           </EmptyState>
         </Card>
@@ -192,14 +249,18 @@ export function AccountsPage() {
                           ownerName={name}
                           canReconnect={owner === me?.id}
                           busy={connect.isPending}
-                          onReconnect={() => { connect.mutate(); }}
+                          onReconnect={() => {
+                            connect.mutate();
+                          }}
                         />
                       ))}
                     </ul>
                   )}
                   {ownAccounts.length > 0 && (
                     <>
-                      <h3 className="mt-2 border-t border-border pt-3 text-[11px] font-semibold tracking-wide text-faint uppercase">Accounts</h3>
+                      <h3 className="mt-2 border-t border-border pt-3 text-[11px] font-semibold tracking-wide text-faint uppercase">
+                        Accounts
+                      </h3>
                       <ul className="divide-y divide-border">
                         {ownAccounts.map((account) => (
                           <AccountRow key={account.id} account={account} />

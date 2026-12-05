@@ -130,9 +130,7 @@ export const handlers = [
   http.post<PathParams, LinkEnrollmentRequest, Enrollment>("/api/enrollments", async ({ request }) => {
     const body = await request.json();
     const owner = currentOwner();
-    const existing = state.enrollments.find(
-      (e) => e.institution === body.institution && e.owner.id === owner.id,
-    );
+    const existing = state.enrollments.find((e) => e.institution === body.institution && e.owner.id === owner.id);
     if (existing) {
       existing.status = "active";
       existing.last_error = null;
@@ -198,28 +196,25 @@ export const handlers = [
     if (cursor) query.cursor = cursor;
     return HttpResponse.json(listTransactions(state, query));
   }),
-  http.patch<Id, UpdateTransactionRequest, Reply<Transaction>>(
-    "/api/transactions/:id",
-    async ({ params, request }) => {
-      const body = await request.json();
-      const tx = state.transactions.find((t) => t.id === Number(params.id));
-      if (!tx) return notFound("Transaction");
-      tx.category = body.category_id;
-      tx.categorization = { kind: "manual", category: body.category_id, by: currentOwner().id };
-      tx.suggested_category = null;
-      tx.transfer_account = null;
-      if (body.create_rule === true) {
-        addRule(state, {
-          matcher: { type: "merchant_equals", value: tx.merchant },
-          amount_min: null,
-          amount_max: null,
-          account: null,
-          category: body.category_id,
-        });
-      }
-      return HttpResponse.json(tx);
-    },
-  ),
+  http.patch<Id, UpdateTransactionRequest, Reply<Transaction>>("/api/transactions/:id", async ({ params, request }) => {
+    const body = await request.json();
+    const tx = state.transactions.find((t) => t.id === Number(params.id));
+    if (!tx) return notFound("Transaction");
+    tx.category = body.category_id;
+    tx.categorization = { kind: "manual", category: body.category_id, by: currentOwner().id };
+    tx.suggested_category = null;
+    tx.transfer_account = null;
+    if (body.create_rule === true) {
+      addRule(state, {
+        matcher: { type: "merchant_equals", value: tx.merchant },
+        amount_min: null,
+        amount_max: null,
+        account: null,
+        category: body.category_id,
+      });
+    }
+    return HttpResponse.json(tx);
+  }),
 
   http.get<PathParams, never, Category[]>("/api/categories", () => HttpResponse.json(state.categories)),
   http.post<PathParams, CreateCategoryRequest, Reply<Category>>("/api/categories", async ({ request }) => {

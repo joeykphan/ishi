@@ -17,7 +17,9 @@ function Logo() {
     <span className="flex items-center gap-2 text-base font-semibold tracking-tight">
       <span className="grid size-7 place-items-center rounded-lg bg-accent text-on-accent">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-          <ellipse cx="12" cy="18" rx="7" ry="2.7" /><ellipse cx="12.4" cy="12.4" rx="5" ry="2.3" /><ellipse cx="11.8" cy="7.6" rx="3.2" ry="2" />
+          <ellipse cx="12" cy="18" rx="7" ry="2.7" />
+          <ellipse cx="12.4" cy="12.4" rx="5" ry="2.3" />
+          <ellipse cx="11.8" cy="7.6" rx="3.2" ry="2" />
         </svg>
       </span>
       Ishi
@@ -31,40 +33,42 @@ export function AppShell() {
     <div className="min-h-dvh md:flex">
       <aside className="hidden w-56 shrink-0 border-r border-border bg-surface md:block">
         <div className="sticky top-0 flex h-dvh flex-col px-3 py-5">
-        <div className="px-2">
-          <Logo />
-        </div>
-        <nav aria-label="Main" className="mt-7 flex flex-col gap-0.5">
-          {nav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === "/"}
-              className={({ isActive }) =>
-                cx(
-                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition",
-                  isActive ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-surface-2 hover:text-text",
-                )
-              }
-            >
-              <Icon name={item.icon} />
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="mt-auto flex items-center gap-2 px-2 text-xs text-muted">
-          <div className="flex -space-x-1.5">
-            {members.map((m) => (
-              <span
-                key={m.id}
-                className="grid size-6 place-items-center rounded-full border-2 border-surface bg-surface-3 text-[10px] font-semibold text-text"
-              >
-                {m.name.slice(0, 1).toUpperCase()}
-              </span>
-            ))}
+          <div className="px-2">
+            <Logo />
           </div>
-          {members.map((m) => m.name).join(" & ")}
-        </div>
+          <nav aria-label="Main" className="mt-7 flex flex-col gap-0.5">
+            {nav.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === "/"}
+                className={({ isActive }) =>
+                  cx(
+                    "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition",
+                    isActive
+                      ? "bg-accent-soft font-medium text-accent-ink"
+                      : "text-muted hover:bg-surface-2 hover:text-text",
+                  )
+                }
+              >
+                <Icon name={item.icon} />
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="mt-auto flex items-center gap-2 px-2 text-xs text-muted">
+            <div className="flex -space-x-1.5">
+              {members.map((m) => (
+                <span
+                  key={m.id}
+                  className="grid size-6 place-items-center rounded-full border-2 border-surface bg-surface-3 text-[10px] font-semibold text-text"
+                >
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
+              ))}
+            </div>
+            {members.map((m) => m.name).join(" & ")}
+          </div>
         </div>
       </aside>
 

@@ -63,7 +63,11 @@ export function DashboardPage() {
   const categories = useCategories();
   const accounts = useAccounts();
   const { members, spouse } = useHousehold();
-  const scope = { both: members.map((m) => m.name).join(" and "), me: "Just you", spouse: `Just ${spouse?.name ?? "your partner"}` }[filter];
+  const scope = {
+    both: members.map((m) => m.name).join(" and "),
+    me: "Just you",
+    spouse: `Just ${spouse?.name ?? "your partner"}`,
+  }[filter];
 
   const header = (
     <PageHeader
@@ -147,11 +151,7 @@ export function DashboardPage() {
                 </Link>
               }
             >
-              <CategoryProgress
-                spending={data.by_category}
-                categories={categories.data}
-                month={month}
-              />
+              <CategoryProgress spending={data.by_category} categories={categories.data} month={month} />
             </Card>
           </div>
           <div className="min-w-0 space-y-4">
@@ -172,7 +172,10 @@ export function DashboardPage() {
             <Card
               title="Recent transactions"
               action={
-                <Link to={`/transactions?month=${month}`} className="text-xs font-medium text-accent-ink hover:underline">
+                <Link
+                  to={`/transactions?month=${month}`}
+                  className="text-xs font-medium text-accent-ink hover:underline"
+                >
                   See all
                 </Link>
               }

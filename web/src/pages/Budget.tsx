@@ -4,7 +4,18 @@ import { useApplySuggestions, useBudget, useCategories, useSetAssigned } from ".
 import type { Alert, BudgetLineView, Category, Month } from "../api/generated";
 import { MonthSwitcher } from "../components/filters";
 import { Icon } from "../components/icons";
-import { Button, Card, cx, EmptyState, ErrorState, errorMessage, LoadingRows, PageHeader, StatusBadge, Swatch } from "../components/ui";
+import {
+  Button,
+  Card,
+  cx,
+  EmptyState,
+  ErrorState,
+  errorMessage,
+  LoadingRows,
+  PageHeader,
+  StatusBadge,
+  Swatch,
+} from "../components/ui";
 import { alertTone, paceLabel, paceTone } from "../lib/domain";
 import { centsToInput, formatMoney, parseMoney } from "../lib/money";
 import { formatMonth } from "../lib/month";
@@ -101,7 +112,8 @@ function AlertList({ alerts, categories }: { alerts: Alert[]; categories: Map<nu
   );
 }
 
-const grid = "grid grid-cols-[minmax(0,1fr)_6rem_6.5rem] items-center gap-2 sm:gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_7rem_7rem_8rem]";
+const grid =
+  "grid grid-cols-[minmax(0,1fr)_6rem_6.5rem] items-center gap-2 sm:gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_7rem_7rem_8rem]";
 
 export function BudgetPage() {
   const [month, setMonth] = useMonthParam();
@@ -115,7 +127,13 @@ export function BudgetPage() {
       subtitle={formatMonth(month)}
       actions={
         <>
-          <Button icon="sparkle" onClick={() => { apply.mutate(); }} disabled={apply.isPending || !budget.isSuccess}>
+          <Button
+            icon="sparkle"
+            onClick={() => {
+              apply.mutate();
+            }}
+            disabled={apply.isPending || !budget.isSuccess}
+          >
             {apply.isPending ? "Applying…" : "Apply suggestions"}
           </Button>
           <MonthSwitcher month={month} onChange={setMonth} />
@@ -139,7 +157,13 @@ export function BudgetPage() {
       <>
         {header}
         <Card>
-          <ErrorState error={budget.error ?? categories.error} onRetry={() => { void budget.refetch(); void categories.refetch(); }} />
+          <ErrorState
+            error={budget.error ?? categories.error}
+            onRetry={() => {
+              void budget.refetch();
+              void categories.refetch();
+            }}
+          />
         </Card>
       </>
     );
@@ -160,7 +184,10 @@ export function BudgetPage() {
     <>
       {header}
       {apply.isSuccess && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-good-soft px-4 py-2.5 text-sm text-good-ink">
+        <p
+          role="status"
+          className="mb-4 flex items-center gap-2 rounded-xl bg-good-soft px-4 py-2.5 text-sm text-good-ink"
+        >
           <Icon name="check" /> Applied suggested amounts from your last six months of spending.
         </p>
       )}
@@ -179,7 +206,12 @@ export function BudgetPage() {
         ].map((item) => (
           <div key={item.label} className="rounded-2xl border border-border bg-surface px-4 py-3">
             <dt className="text-xs text-muted">{item.label}</dt>
-            <dd className={cx("mt-0.5 text-lg font-semibold tracking-tight sm:text-xl", item.label === "Available" && item.value < 0 && "text-critical-ink")}>
+            <dd
+              className={cx(
+                "mt-0.5 text-lg font-semibold tracking-tight sm:text-xl",
+                item.label === "Available" && item.value < 0 && "text-critical-ink",
+              )}
+            >
               {formatMoney(item.value, "whole")}
             </dd>
           </div>
@@ -193,7 +225,13 @@ export function BudgetPage() {
           </EmptyState>
         ) : (
           <div className="text-sm">
-            <div aria-hidden="true" className={cx(grid, "border-b border-border bg-surface-2/60 px-4 py-2.5 text-xs font-medium text-muted sm:px-5")}>
+            <div
+              aria-hidden="true"
+              className={cx(
+                grid,
+                "border-b border-border bg-surface-2/60 px-4 py-2.5 text-xs font-medium text-muted sm:px-5",
+              )}
+            >
               <span>Category</span>
               <span className="text-right">Assigned</span>
               <span className="hidden text-right sm:block">Activity</span>
@@ -215,7 +253,9 @@ export function BudgetPage() {
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                             <p className="font-medium sm:truncate">{category.name}</p>
                             {tone === "warning" && <StatusBadge tone={tone}>{paceLabel(line.pace)}</StatusBadge>}
-                            <p className="w-full text-xs text-muted tnum sm:hidden">{formatMoney(-line.activity, "whole")} spent</p>
+                            <p className="w-full text-xs text-muted tnum sm:hidden">
+                              {formatMoney(-line.activity, "whole")} spent
+                            </p>
                           </div>
                         </div>
                         <AssignedInput line={line} name={category.name} month={month} />

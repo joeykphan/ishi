@@ -24,7 +24,9 @@ function ProgressRow({ row, fraction }: { row: Row; fraction: number }) {
       <div className="flex items-center gap-2 text-sm">
         <Swatch color={row.info.color} />
         <span className="min-w-0 flex-1 truncate font-medium">{row.info.name}</span>
-        {tone === "warning" || tone === "critical" ? <StatusBadge tone={tone}>{paceLabel(row.pace)}</StatusBadge> : null}
+        {tone === "warning" || tone === "critical" ? (
+          <StatusBadge tone={tone}>{paceLabel(row.pace)}</StatusBadge>
+        ) : null}
         <span className="text-muted tnum">
           <span className="font-medium text-text">{formatMoney(row.spent, "whole")}</span>
           {row.assigned > 0 && <> / {formatMoney(row.assigned, "whole")}</>}

@@ -10,7 +10,13 @@
 const base = process.env.BASE_URL ?? "http://127.0.0.1:8080";
 
 export const people = {
-  alex: { name: "Alex", email: "alex@ishi.test", password: "ishi-demo", token: "token_alex", bank: "Maple Credit Union" },
+  alex: {
+    name: "Alex",
+    email: "alex@ishi.test",
+    password: "ishi-demo",
+    token: "token_alex",
+    bank: "Maple Credit Union",
+  },
   sam: { name: "Sam", email: "sam@ishi.test", password: "ishi-demo", token: "token_sam", bank: "Harbor Bank" },
 };
 
@@ -40,11 +46,19 @@ const alex = session();
 await alex("POST", "/users", account(people.alex));
 await alex("POST", "/auth/login", credentials(people.alex));
 await alex("POST", "/users", account(people.sam));
-await alex("POST", "/enrollments", { access_token: people.alex.token, enrollment_id: "enr_alex", institution: people.alex.bank });
+await alex("POST", "/enrollments", {
+  access_token: people.alex.token,
+  enrollment_id: "enr_alex",
+  institution: people.alex.bank,
+});
 
 const sam = session();
 await sam("POST", "/auth/login", credentials(people.sam));
-await sam("POST", "/enrollments", { access_token: people.sam.token, enrollment_id: "enr_sam", institution: people.sam.bank });
+await sam("POST", "/enrollments", {
+  access_token: people.sam.token,
+  enrollment_id: "enr_sam",
+  institution: people.sam.bank,
+});
 
 const run = await alex("POST", "/sync");
 console.log(`sync ${run.outcome}: ${run.added} added`);
