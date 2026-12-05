@@ -25,9 +25,7 @@ ARG VITE_TELLER_ENV="development"
 RUN pnpm build
 
 FROM web AS web-dev
-ENV VITE_TELLER_CONNECT=fake \
-    VITE_FAKE_TELLER_TOKEN=token_alex
-RUN pnpm build
+RUN VITE_TELLER_CONNECT=fake VITE_FAKE_TELLER_TOKEN=token_alex pnpm build
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS prod
 COPY --from=server /out/ishi-server /usr/local/bin/ishi-server
