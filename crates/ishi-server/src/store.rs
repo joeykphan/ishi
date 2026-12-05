@@ -21,10 +21,15 @@ fn corrupt(what: String) -> sqlx::Error {
     sqlx::Error::Decode(what.into())
 }
 
-/// Columns every transaction query selects. Use with `FROM transactions t`.
-pub(crate) const TX_COLUMNS: &str = "t.id, t.account_id, t.date, t.amount, t.status, t.merchant, t.description, \
-     t.provider_category, t.categorization, t.category_id, t.categorized_by, t.rule_id, t.confidence, t.transfer_id, \
-     (SELECT p.account_id FROM transactions p WHERE p.id = t.transfer_id) AS transfer_account_id";
+/// Columns every transaction query selects, as a string literal for `concat!`. Use with `FROM transactions t`.
+macro_rules! tx_columns {
+    () => {
+        "t.id, t.account_id, t.date, t.amount, t.status, t.merchant, t.description, \
+         t.provider_category, t.categorization, t.category_id, t.categorized_by, t.rule_id, t.confidence, t.transfer_id, \
+         (SELECT p.account_id FROM transactions p WHERE p.id = t.transfer_id) AS transfer_account_id"
+    };
+}
+pub(crate) use tx_columns;
 
 #[derive(Debug, FromRow)]
 pub(crate) struct TxRow {
@@ -277,12 +282,19 @@ pub(crate) fn matcher_columns(m: &RuleMatch) -> (&'static str, &str) {
     }
 }
 
-pub(crate) const RULE_COLUMNS: &str =
-    "id, priority, match_type, match_value, amount_min, amount_max, account_id, category_id";
+/// Columns every rule query selects, as a string literal for `concat!`.
+macro_rules! rule_columns {
+    () => {
+        "id, priority, match_type, match_value, amount_min, amount_max, account_id, category_id"
+    };
+}
+pub(crate) use rule_columns;
 
 pub(crate) async fn load_rules(conn: &mut SqliteConnection) -> sqlx::Result<Vec<Rule>> {
-    let rows: Vec<RuleRow> = sqlx::query_as(&format!(
-        "SELECT {RULE_COLUMNS} FROM rules ORDER BY priority, id"
+    let rows: Vec<RuleRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        rule_columns!(),
+        " FROM rules ORDER BY priority, id"
     ))
     .fetch_all(conn)
     .await?;
@@ -372,8 +384,10 @@ pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
     let rules = load_rules(&mut conn).await?;
     let starters = load_starters(&mut conn).await?;
 
-    let labeled: Vec<TxRow> = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization IN ('manual', 'rule')"
+    let labeled: Vec<TxRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        tx_columns!(),
+        " FROM transactions t WHERE t.categorization IN ('manual', 'rule')"
     ))
     .fetch_all(&mut *conn)
     .await?;
@@ -390,8 +404,10 @@ pub(crate) async fn recategorize(state: &AppState) -> sqlx::Result<()> {
         .collect::<sqlx::Result<_>>()?;
     let model = Classifier::train(examples.iter().map(|(d, c)| (d, *c)));
 
-    let queue: Vec<TxRow> = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.categorization <> 'manual'"
+    let queue: Vec<TxRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        tx_columns!(),
+        " FROM transactions t WHERE t.categorization <> 'manual'"
     ))
     .fetch_all(&mut *conn)
     .await?;

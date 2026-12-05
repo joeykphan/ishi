@@ -14,7 +14,7 @@ use crate::auth::CurrentUser;
 use crate::error::{ApiResult, AppError};
 use crate::extract::{Json, Path, Query};
 use crate::state::AppState;
-use crate::store::{self, RULE_COLUMNS, RuleRow, TX_COLUMNS, TxRow, matcher_columns, parse_enum};
+use crate::store::{self, RuleRow, TxRow, matcher_columns, parse_enum, rule_columns, tx_columns};
 use crate::sync;
 
 type JsonOut<T> = axum::Json<T>;
@@ -28,13 +28,27 @@ fn unique_violation(e: sqlx::Error, what: &str) -> AppError {
     }
 }
 
-async fn exists(state: &AppState, table: &str, id: i64) -> ApiResult<bool> {
-    Ok(sqlx::query_scalar(&format!(
-        "SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?)"
-    ))
-    .bind(id)
-    .fetch_one(&state.db)
-    .await?)
+/// A table a request may reference by id.
+#[derive(Clone, Copy)]
+enum Table {
+    Accounts,
+    Categories,
+}
+
+impl Table {
+    const fn exists_sql(self) -> &'static str {
+        match self {
+            Table::Accounts => "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?)",
+            Table::Categories => "SELECT EXISTS (SELECT 1 FROM categories WHERE id = ?)",
+        }
+    }
+}
+
+async fn exists(state: &AppState, table: Table, id: i64) -> ApiResult<bool> {
+    Ok(sqlx::query_scalar(table.exists_sql())
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?)
 }
 
 // Enrollments
@@ -50,8 +64,13 @@ struct EnrollmentRow {
     owner_name: String,
 }
 
-const ENROLLMENT_SELECT: &str = "SELECT e.id, e.institution, e.status, e.last_synced_at, e.last_error, \
-     u.id AS owner_id, u.name AS owner_name FROM enrollments e JOIN users u ON u.id = e.owner_id";
+/// The enrollment select with its owner, as a string literal for `concat!`.
+macro_rules! enrollment_select {
+    () => {
+        "SELECT e.id, e.institution, e.status, e.last_synced_at, e.last_error, \
+         u.id AS owner_id, u.name AS owner_name FROM enrollments e JOIN users u ON u.id = e.owner_id"
+    };
+}
 
 impl TryFrom<EnrollmentRow> for Enrollment {
     type Error = sqlx::Error;
@@ -74,7 +93,7 @@ pub(crate) async fn list_enrollments(
     State(state): State<AppState>,
     _: CurrentUser,
 ) -> ApiResult<JsonOut<Vec<Enrollment>>> {
-    let rows: Vec<EnrollmentRow> = sqlx::query_as(&format!("{ENROLLMENT_SELECT} ORDER BY e.id"))
+    let rows: Vec<EnrollmentRow> = sqlx::query_as(concat!(enrollment_select!(), " ORDER BY e.id"))
         .fetch_all(&state.db)
         .await?;
     Ok(axum::Json(
@@ -110,7 +129,7 @@ pub(crate) async fn link_enrollment(
     .bind(institution)
     .fetch_one(&state.db)
     .await?;
-    let row: EnrollmentRow = sqlx::query_as(&format!("{ENROLLMENT_SELECT} WHERE e.id = ?"))
+    let row: EnrollmentRow = sqlx::query_as(concat!(enrollment_select!(), " WHERE e.id = ?"))
         .bind(id)
         .fetch_one(&state.db)
         .await?;
@@ -207,8 +226,10 @@ pub(crate) async fn list_transactions(
     _: CurrentUser,
     Query(q): Query<TransactionQuery>,
 ) -> ApiResult<JsonOut<TransactionPage>> {
-    let mut sql: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
-        "SELECT {TX_COLUMNS} FROM transactions t JOIN accounts a ON a.id = t.account_id \
+    let mut sql: QueryBuilder<Sqlite> = QueryBuilder::new(concat!(
+        "SELECT ",
+        tx_columns!(),
+        " FROM transactions t JOIN accounts a ON a.id = t.account_id \
          JOIN enrollments e ON e.id = a.enrollment_id WHERE 1 = 1"
     ));
     if let Some(m) = q.month {
@@ -268,8 +289,10 @@ pub(crate) async fn list_transactions(
 }
 
 async fn load_transaction(state: &AppState, id: i64) -> ApiResult<Transaction> {
-    let row: TxRow = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t WHERE t.id = ?"
+    let row: TxRow = sqlx::query_as(concat!(
+        "SELECT ",
+        tx_columns!(),
+        " FROM transactions t WHERE t.id = ?"
     ))
     .bind(id)
     .fetch_optional(&state.db)
@@ -284,7 +307,7 @@ pub(crate) async fn update_transaction(
     Path(id): Path<i64>,
     Json(req): Json<UpdateTransactionRequest>,
 ) -> ApiResult<JsonOut<Transaction>> {
-    if !exists(&state, "categories", req.category_id.0).await? {
+    if !exists(&state, Table::Categories, req.category_id.0).await? {
         return Err(AppError::BadRequest(format!(
             "unknown category {}",
             req.category_id
@@ -489,23 +512,27 @@ pub(crate) async fn delete_category(
 // Rules
 
 async fn load_rule(state: &AppState, id: i64) -> ApiResult<Rule> {
-    let row: RuleRow = sqlx::query_as(&format!("SELECT {RULE_COLUMNS} FROM rules WHERE id = ?"))
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(AppError::NotFound("rule"))?;
+    let row: RuleRow = sqlx::query_as(concat!(
+        "SELECT ",
+        rule_columns!(),
+        " FROM rules WHERE id = ?"
+    ))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound("rule"))?;
     Ok(row.try_into()?)
 }
 
 async fn validate_rule(state: &AppState, input: &RuleInput) -> ApiResult<()> {
-    if !exists(state, "categories", input.category.0).await? {
+    if !exists(state, Table::Categories, input.category.0).await? {
         return Err(AppError::BadRequest(format!(
             "unknown category {}",
             input.category
         )));
     }
     if let Some(a) = input.account
-        && !exists(state, "accounts", a.0).await?
+        && !exists(state, Table::Accounts, a.0).await?
     {
         return Err(AppError::BadRequest(format!("unknown account {a}")));
     }
@@ -610,8 +637,10 @@ pub(crate) async fn preview_rule(
         account: input.account,
         category: input.category,
     };
-    let rows: Vec<TxRow> = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t ORDER BY t.date DESC, t.id DESC"
+    let rows: Vec<TxRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        tx_columns!(),
+        " FROM transactions t ORDER BY t.date DESC, t.id DESC"
     ))
     .fetch_all(&state.db)
     .await?;
