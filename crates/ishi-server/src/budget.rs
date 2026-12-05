@@ -18,7 +18,7 @@ use crate::auth::CurrentUser;
 use crate::error::{ApiResult, AppError};
 use crate::extract::{Json, Path, Query};
 use crate::state::AppState;
-use crate::store::{TX_COLUMNS, TxRow, parse_enum};
+use crate::store::{TxRow, parse_enum, tx_columns};
 
 fn today() -> NaiveDate {
     chrono::Local::now().date_naive()
@@ -305,8 +305,10 @@ pub(crate) async fn dashboard(
     .fetch_one(&state.db)
     .await?;
 
-    let recent_rows: Vec<TxRow> = sqlx::query_as(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions t JOIN accounts a ON a.id = t.account_id \
+    let recent_rows: Vec<TxRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        tx_columns!(),
+        " FROM transactions t JOIN accounts a ON a.id = t.account_id \
          JOIN enrollments e ON e.id = a.enrollment_id \
          WHERE t.date >= ? AND t.date <= ? AND (? IS NULL OR e.owner_id = ?) ORDER BY t.date DESC, t.id DESC LIMIT 10"
     ))
