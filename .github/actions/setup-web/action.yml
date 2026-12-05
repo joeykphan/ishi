@@ -1,0 +1,25 @@
+name: Set up web
+description: Install Node from web/.node-version and pnpm from web/package.json, then install the web packages.
+runs:
+  using: composite
+  steps:
+    - name: Install Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: web/.node-version
+        package-manager-cache: false
+    - name: Install pnpm
+      id: pnpm
+      shell: bash
+      run: |
+        npm install --global --no-fund --no-audit "$(node -p 'require("./web/package.json").packageManager')"
+        echo "store=$(pnpm --dir web store path)" >> "$GITHUB_OUTPUT"
+    - name: Restore the pnpm store
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+    - name: Install packages
+      shell: bash
+      run: pnpm --dir web install --frozen-lockfile

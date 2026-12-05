@@ -1,0 +1,21 @@
+name: Trivy
+description: Run the pinned trivy container on the workspace, with access to the runner's Docker daemon.
+inputs:
+  args:
+    description: Arguments for trivy. Values must not contain spaces.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ARGS: ${{ inputs.args }}
+      run: |
+        read -ra args <<< "$ARGS"
+        mkdir -p "$HOME/.cache/trivy"
+        docker run --rm \
+          -e TRIVY_NO_PROGRESS=true \
+          -v /var/run/docker.sock:/var/run/docker.sock \
+          -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+          -v "$GITHUB_WORKSPACE:/src" -w /src \
+          aquasec/trivy:0.77.0 "${args[@]}"
