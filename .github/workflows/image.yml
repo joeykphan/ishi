@@ -35,6 +35,9 @@ jobs:
     name: build and scan ${{ inputs.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     outputs:
       image: ${{ steps.prepare.outputs.image }}
       digest: ${{ steps.build.outputs.digest }}
