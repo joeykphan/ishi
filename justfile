@@ -55,6 +55,7 @@ scan-image target="prod":
 
 # Measure Rust and web coverage, write cobertura reports, and fail under the CI thresholds.
 coverage:
+    cargo llvm-cov clean --workspace
     cargo llvm-cov nextest --workspace --all-features --no-report
     cargo llvm-cov report --cobertura --output-path target/llvm-cov-target/cobertura.xml
     cargo llvm-cov report --summary-only --fail-under-lines "$(sed -n 's/^fail-under-lines = //p' Cargo.toml)"
