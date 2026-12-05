@@ -100,14 +100,12 @@ export const api = {
   createUser: (body: CreateUserRequest) => request<Me>("POST", "/users", body),
 
   enrollments: () => request<Enrollment[]>("GET", "/enrollments"),
-  createEnrollment: (body: LinkEnrollmentRequest) =>
-    request<Enrollment>("POST", "/enrollments", body),
+  createEnrollment: (body: LinkEnrollmentRequest) => request<Enrollment>("POST", "/enrollments", body),
   deleteEnrollment: (id: EnrollmentId) => request<undefined>("DELETE", `/enrollments/${id}`),
   sync: () => request<SyncRun>("POST", "/sync"),
   accounts: () => request<Account[]>("GET", "/accounts"),
 
-  transactions: (filter: TransactionQuery) =>
-    request<TransactionPage>("GET", `/transactions${query(filter)}`),
+  transactions: (filter: TransactionQuery) => request<TransactionPage>("GET", `/transactions${query(filter)}`),
   updateTransaction: (id: TransactionId, body: UpdateTransactionRequest) =>
     request<Transaction>("PATCH", `/transactions/${id}`, body),
 
@@ -125,8 +123,7 @@ export const api = {
   budget: (month: Month) => request<BudgetMonth>("GET", `/budget${query({ month })}`),
   setAssigned: ({ month, category, assigned }: { month: Month; category: CategoryId; assigned: Money }) =>
     request<BudgetMonth>("PUT", `/budget/${month}/${category}`, { assigned }),
-  applySuggestions: (month: Month) =>
-    request<BudgetMonth>("POST", `/budget/${month}/apply-suggestions`),
+  applySuggestions: (month: Month) => request<BudgetMonth>("POST", `/budget/${month}/apply-suggestions`),
 
   dashboard: ({ month, owner }: { month: Month; owner: UserId | undefined }) =>
     request<Dashboard>("GET", `/dashboard${query({ month, owner })}`),

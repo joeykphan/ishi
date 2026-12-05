@@ -33,13 +33,38 @@ function AddPartnerForm() {
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Name">
-          <input className={inputClass} required value={name} onChange={(e) => { setName(e.target.value); }} />
+          <input
+            className={inputClass}
+            required
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+            }}
+          />
         </Field>
         <Field label="Email">
-          <input className={inputClass} type="email" required value={email} onChange={(e) => { setEmail(e.target.value); }} />
+          <input
+            className={inputClass}
+            type="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+            }}
+          />
         </Field>
         <Field label="Temporary password">
-          <input className={inputClass} type="password" minLength={8} required autoComplete="new-password" value={password} onChange={(e) => { setPassword(e.target.value); }} />
+          <input
+            className={inputClass}
+            type="password"
+            minLength={8}
+            required
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+            }}
+          />
         </Field>
       </div>
       {create.isError && (

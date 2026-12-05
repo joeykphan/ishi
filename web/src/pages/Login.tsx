@@ -10,7 +10,9 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
         <div className="mb-6 flex flex-col items-center text-center">
           <span className="mb-4 grid size-11 place-items-center rounded-xl bg-accent text-on-accent shadow-sm">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
-              <ellipse cx="12" cy="18" rx="7" ry="2.7" /><ellipse cx="12.4" cy="12.4" rx="5" ry="2.3" /><ellipse cx="11.8" cy="7.6" rx="3.2" ry="2" />
+              <ellipse cx="12" cy="18" rx="7" ry="2.7" />
+              <ellipse cx="12.4" cy="12.4" rx="5" ry="2.3" />
+              <ellipse cx="11.8" cy="7.6" rx="3.2" ry="2" />
             </svg>
           </span>
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
@@ -166,12 +168,7 @@ export function SetupPage() {
             {errorMessage(error)}
           </p>
         )}
-        <Button
-          type="submit"
-          variant="primary"
-          className="w-full"
-          disabled={createUser.isPending || login.isPending}
-        >
+        <Button type="submit" variant="primary" className="w-full" disabled={createUser.isPending || login.isPending}>
           Create household
         </Button>
       </form>
@@ -184,4 +181,3 @@ export function SetupPage() {
     </AuthLayout>
   );
 }
-

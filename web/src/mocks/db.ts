@@ -47,9 +47,7 @@ export function listTransactions(state: MockState, q: TransactionQuery): Transac
       (q.account === undefined || tx.account === q.account) &&
       (q.owner === undefined || ownerOf(state, tx) === q.owner) &&
       (q.uncategorized !== true || tx.categorization.kind === "uncategorized") &&
-      (text === undefined ||
-        tx.merchant.toLowerCase().includes(text) ||
-        tx.description.toLowerCase().includes(text)),
+      (text === undefined || tx.merchant.toLowerCase().includes(text) || tx.description.toLowerCase().includes(text)),
   );
   const start = q.cursor === undefined ? 0 : Number(q.cursor);
   const end = start + PAGE_SIZE;
@@ -125,8 +123,7 @@ function suggestion(state: MockState, category: CategoryId, month: Month): Money
   if (history.length < 2) return null;
   history.sort((a, b) => a - b);
   const mid = Math.floor(history.length / 2);
-  const median =
-    history.length % 2 === 0 ? ((history[mid - 1] ?? 0) + (history[mid] ?? 0)) / 2 : (history[mid] ?? 0);
+  const median = history.length % 2 === 0 ? ((history[mid - 1] ?? 0) + (history[mid] ?? 0)) / 2 : (history[mid] ?? 0);
   return Math.ceil(median / 500) * 500;
 }
 
@@ -135,14 +132,11 @@ function pace(state: MockState, month: Month, budget: Money, spent: Money, avail
   if (available < 0) return { kind: "over" };
   if (month !== monthOf(state.today)) return { kind: "on_track" };
   const projected = Math.round((spent / state.today.getDate()) * daysInMonth(month));
-  return projected > budget
-    ? { kind: "at_risk", projected_overspend: projected - budget }
-    : { kind: "on_track" };
+  return projected > budget ? { kind: "at_risk", projected_overspend: projected - budget } : { kind: "on_track" };
 }
 
 function budgetLine(state: MockState, category: CategoryId, month: Month): BudgetLineView {
-  const rollover =
-    month <= earliestMonth(state) ? 0 : budgetLine(state, category, addMonths(month, -1)).available;
+  const rollover = month <= earliestMonth(state) ? 0 : budgetLine(state, category, addMonths(month, -1)).available;
   const assigned = state.assignments.get(assignmentKey(category, month)) ?? 0;
   const act = activity(state, category, month);
   const available = rollover + assigned + act;
@@ -244,15 +238,13 @@ export function dashboard(state: MockState, month: Month, owner: UserId | undefi
   const ownerTx = (tx: Transaction) => owner === undefined || ownerOf(state, tx) === owner;
   const inMonth = state.transactions.filter((tx) => monthOfDate(tx.date) === month && ownerTx(tx));
   const spent = thisDays.reduce((s, d) => s + d, 0);
-  const by_category = budget.lines.map(
-    (l): CategorySpend => ({
-      category: l.category,
-      assigned: l.assigned,
-      available: l.available,
-      pace: l.pace,
-      spent: -inMonth.filter((tx) => tx.category === l.category).reduce((s, tx) => s + tx.amount, 0),
-    }),
-  );
+  const by_category = budget.lines.map((l): CategorySpend => ({
+    category: l.category,
+    assigned: l.assigned,
+    available: l.available,
+    pace: l.pace,
+    spent: -inMonth.filter((tx) => tx.category === l.category).reduce((s, tx) => s + tx.amount, 0),
+  }));
   const budgeted = budget.lines.reduce((s, l) => s + l.rollover + l.assigned, 0);
 
   return {
@@ -263,9 +255,8 @@ export function dashboard(state: MockState, month: Month, owner: UserId | undefi
     cumulative_daily: cumulative,
     by_category,
     alerts: budget.alerts,
-    needs_review_count: state.transactions.filter(
-      (tx) => ownerTx(tx) && tx.categorization.kind === "uncategorized",
-    ).length,
+    needs_review_count: state.transactions.filter((tx) => ownerTx(tx) && tx.categorization.kind === "uncategorized")
+      .length,
     recent: inMonth.slice(0, 10),
   };
 }

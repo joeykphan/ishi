@@ -1,0 +1,234 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  trivy-fs:
+    name: scan / trivy fs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report every finding
+        uses: ./.github/actions/trivy
+        with:
+          args: fs --scanners vuln,secret,misconfig --skip-dirs web/node_modules,target --format sarif --output trivy-fs.sarif --exit-code 0 .
+      - name: Gate on HIGH and CRITICAL
+        uses: ./.github/actions/trivy
+        with:
+          args: fs --scanners vuln,secret,misconfig --skip-dirs web/node_modules,target --severity HIGH,CRITICAL --exit-code 1 .
+      - name: Upload to code scanning
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+  image-dev:
+    name: build image / dev
+    needs: trivy-fs
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      target: dev
+      push: ${{ github.event_name == 'push' }}
+      tags: |
+        type=sha
+        type=ref,event=branch
+
+  image-prod:
+    name: build image / prod
+    needs: trivy-fs
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      target: prod
+      push: ${{ github.event_name == 'push' }}
+      tags: |
+        type=sha
+        type=ref,event=branch
+
+  format:
+    name: lint / format
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-web
+      - run: cargo fmt --all --check
+      - run: pnpm --dir web format:check
+
+  lint:
+    name: lint / clippy, eslint, tsc
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: lint
+      - uses: ./.github/actions/setup-web
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: pnpm --dir web lint
+      - run: pnpm --dir web typecheck
+
+  test-rust:
+    name: test / rust
+    needs: [format, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: test
+          tools: nextest
+      - run: cargo nextest run --workspace --all-features --locked --profile ci
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-rust
+          path: target/nextest/ci/junit.xml
+          retention-days: 7
+
+  test-web:
+    name: test / web
+    needs: [format, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - run: pnpm --dir web exec vitest run --reporter=default --reporter=junit --outputFile.junit=junit.xml
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-web
+          path: web/junit.xml
+          retention-days: 7
+
+  e2e:
+    name: test / e2e
+    needs: [format, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: e2e
+      - uses: ./.github/actions/setup-web
+      - run: pnpm --dir web exec playwright install --with-deps chromium
+      - name: Build the release binaries
+        run: cargo build --release --locked -p fake-teller -p ishi-server
+      - run: pnpm --dir web e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          retention-days: 7
+
+  coverage-rust:
+    name: code coverage / rust
+    needs: test-rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: coverage
+          tools: nextest llvm-cov
+      - run: cargo llvm-cov nextest --workspace --all-features --locked --no-report
+      - name: Write the cobertura report
+        run: cargo llvm-cov report --cobertura --output-path target/llvm-cov-target/cobertura.xml
+      - name: Write the summary
+        run: |
+          {
+            echo '### Rust coverage'
+            echo '```'
+            cargo llvm-cov report --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cobertura-rust
+          path: target/llvm-cov-target/cobertura.xml
+          retention-days: 7
+      - name: Gate on fail-under-lines in Cargo.toml
+        run: cargo llvm-cov report --summary-only --fail-under-lines "$(sed -n 's/^fail-under-lines = //p' Cargo.toml)"
+
+  coverage-web:
+    name: code coverage / web
+    needs: test-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - name: Measure and gate on the thresholds in vite.config.ts
+        run: |
+          status=0
+          pnpm --dir web coverage | tee "$RUNNER_TEMP/coverage.txt" || status=$?
+          {
+            echo '### Web coverage'
+            echo '```'
+            sed -n '/Coverage summary/,/^==*$/p' "$RUNNER_TEMP/coverage.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cobertura-web
+          path: web/coverage/cobertura-coverage.xml
+          retention-days: 7

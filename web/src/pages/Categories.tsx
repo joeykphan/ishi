@@ -159,7 +159,14 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
     <Card
       title="Categories"
       action={
-        <Button size="sm" icon="plus" onClick={() => { save.reset(); setEditing("new"); }}>
+        <Button
+          size="sm"
+          icon="plus"
+          onClick={() => {
+            save.reset();
+            setEditing("new");
+          }}
+        >
           New category
         </Button>
       }
@@ -167,19 +174,47 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
       <div className="space-y-4 px-4 pb-4 sm:px-5">
         {editing === "new" && (
           <CategoryForm
-            initial={{ name: "", group: groups[0] ?? "Essentials", kind: "expense", color: PALETTE[categories.length % PALETTE.length] ?? "#257de0" }}
+            initial={{
+              name: "",
+              group: groups[0] ?? "Essentials",
+              kind: "expense",
+              color: PALETTE[categories.length % PALETTE.length] ?? "#257de0",
+            }}
             groups={groups}
             submitLabel="Create category"
             pending={save.isPending}
             error={save.error}
-            onCancel={() => { setEditing(null); }}
+            onCancel={() => {
+              setEditing(null);
+            }}
             onSubmit={(draft) => {
-              save.mutate({ id: null, create: draft }, { onSuccess: () => { setEditing(null); } });
+              save.mutate(
+                { id: null, create: draft },
+                {
+                  onSuccess: () => {
+                    setEditing(null);
+                  },
+                },
+              );
             }}
           />
         )}
         {categories.length === 0 && editing !== "new" && (
-          <EmptyState icon="tag" title="No categories yet" action={<Button variant="primary" icon="plus" onClick={() => { setEditing("new"); }}>Create your first category</Button>}>
+          <EmptyState
+            icon="tag"
+            title="No categories yet"
+            action={
+              <Button
+                variant="primary"
+                icon="plus"
+                onClick={() => {
+                  setEditing("new");
+                }}
+              >
+                Create your first category
+              </Button>
+            }
+          >
             Categories group your spending. Start with the big ones, such as Groceries, Housing, and Dining.
           </EmptyState>
         )}
@@ -196,9 +231,18 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
                       submitLabel="Save"
                       pending={save.isPending}
                       error={save.error}
-                      onCancel={() => { setEditing(null); }}
+                      onCancel={() => {
+                        setEditing(null);
+                      }}
                       onSubmit={(draft) => {
-                        save.mutate({ id: category.id, patch: draft }, { onSuccess: () => { setEditing(null); } });
+                        save.mutate(
+                          { id: category.id, patch: draft },
+                          {
+                            onSuccess: () => {
+                              setEditing(null);
+                            },
+                          },
+                        );
                       }}
                     />
                   </li>
@@ -211,14 +255,23 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
                         {kinds.find((k) => k.value === category.kind)?.label}
                       </span>
                     )}
-                    <Button size="sm" variant="ghost" onClick={() => { save.reset(); setEditing(category.id); }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        save.reset();
+                        setEditing(category.id);
+                      }}
+                    >
                       Edit
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       aria-label={`Archive ${category.name}`}
-                      onClick={() => { save.mutate({ id: category.id, patch: { archived: true } }); }}
+                      onClick={() => {
+                        save.mutate({ id: category.id, patch: { archived: true } });
+                      }}
                     >
                       Archive
                     </Button>
@@ -234,9 +287,16 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
               type="button"
               className="flex items-center gap-1 text-xs font-medium text-muted hover:text-text"
               aria-expanded={showArchived}
-              onClick={() => { setShowArchived(!showArchived); }}
+              onClick={() => {
+                setShowArchived(!showArchived);
+              }}
             >
-              <Icon name={showArchived ? "chevronLeft" : "chevronRight"} width={12} height={12} className={cx(showArchived && "-rotate-90")} />
+              <Icon
+                name={showArchived ? "chevronLeft" : "chevronRight"}
+                width={12}
+                height={12}
+                className={cx(showArchived && "-rotate-90")}
+              />
               {archived.length} archived
             </button>
             {showArchived && (
@@ -245,7 +305,13 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
                   <li key={category.id} className="flex items-center gap-3 py-2 text-sm text-muted">
                     <Swatch color={category.color} className="opacity-50" />
                     <span className="flex-1">{category.name}</span>
-                    <Button size="sm" variant="ghost" onClick={() => { save.mutate({ id: category.id, patch: { archived: false } }); }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        save.mutate({ id: category.id, patch: { archived: false } });
+                      }}
+                    >
                       Restore
                     </Button>
                   </li>
@@ -318,20 +384,13 @@ function RulePreview({ rule }: { rule: RuleInput | null }) {
   );
 }
 
-function RuleForm({
-  rule,
-  categories,
-  onDone,
-}: {
-  rule: Rule | null;
-  categories: Category[];
-  onDone: () => void;
-}) {
+function RuleForm({ rule, categories, onDone }: { rule: Rule | null; categories: Category[]; onDone: () => void }) {
   const [draft, setDraft] = useState(() => toDraft(rule));
   const accounts = useAccounts();
   const save = useSaveRule();
   const candidate = toRule(draft);
-  const badAmount = (draft.min !== "" && parseMoney(draft.min) === null) || (draft.max !== "" && parseMoney(draft.max) === null);
+  const badAmount =
+    (draft.min !== "" && parseMoney(draft.min) === null) || (draft.max !== "" && parseMoney(draft.max) === null);
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
@@ -364,7 +423,9 @@ function RuleForm({
             required
             placeholder="Whole Foods"
             value={draft.value}
-            onChange={(e) => { setDraft({ ...draft, value: e.target.value }); }}
+            onChange={(e) => {
+              setDraft({ ...draft, value: e.target.value });
+            }}
           />
         </Field>
         <Field label="Categorize as">
@@ -374,19 +435,43 @@ function RuleForm({
             placeholder="Pick a category"
             categories={categories}
             value={draft.category}
-            onChange={(category) => { setDraft({ ...draft, category }); }}
+            onChange={(category) => {
+              setDraft({ ...draft, category });
+            }}
           />
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Field label="Min amount">
-          <input className={inputClass} inputMode="decimal" placeholder="Any" value={draft.min} onChange={(e) => { setDraft({ ...draft, min: e.target.value }); }} />
+          <input
+            className={inputClass}
+            inputMode="decimal"
+            placeholder="Any"
+            value={draft.min}
+            onChange={(e) => {
+              setDraft({ ...draft, min: e.target.value });
+            }}
+          />
         </Field>
         <Field label="Max amount">
-          <input className={inputClass} inputMode="decimal" placeholder="Any" value={draft.max} onChange={(e) => { setDraft({ ...draft, max: e.target.value }); }} />
+          <input
+            className={inputClass}
+            inputMode="decimal"
+            placeholder="Any"
+            value={draft.max}
+            onChange={(e) => {
+              setDraft({ ...draft, max: e.target.value });
+            }}
+          />
         </Field>
         <Field label="Account">
-          <select className={inputClass} value={draft.account} onChange={(e) => { setDraft({ ...draft, account: e.target.value }); }}>
+          <select
+            className={inputClass}
+            value={draft.account}
+            onChange={(e) => {
+              setDraft({ ...draft, account: e.target.value });
+            }}
+          >
             <option value="">Any account</option>
             {(accounts.data ?? []).map((a) => (
               <option key={a.id} value={a.id}>
@@ -426,7 +511,13 @@ function RulesSection({ categories }: { categories: Category[] }) {
     <Card
       title="Rules"
       action={
-        <Button size="sm" icon="plus" onClick={() => { setEditing("new"); }}>
+        <Button
+          size="sm"
+          icon="plus"
+          onClick={() => {
+            setEditing("new");
+          }}
+        >
           New rule
         </Button>
       }
@@ -434,7 +525,13 @@ function RulesSection({ categories }: { categories: Category[] }) {
       <div className="space-y-3 px-4 pb-4 sm:px-5">
         <p className="text-xs text-muted">Ishi checks rules from top to bottom. The first match sets the category.</p>
         {editing === "new" && (
-          <RuleForm rule={null} categories={categories} onDone={() => { setEditing(null); }} />
+          <RuleForm
+            rule={null}
+            categories={categories}
+            onDone={() => {
+              setEditing(null);
+            }}
+          />
         )}
         {rules.isPending ? (
           <LoadingRows rows={3} label="Loading rules" />
@@ -450,7 +547,13 @@ function RulesSection({ categories }: { categories: Category[] }) {
               if (editing === rule.id) {
                 return (
                   <li key={rule.id} className="py-2">
-                    <RuleForm rule={rule} categories={categories} onDone={() => { setEditing(null); }} />
+                    <RuleForm
+                      rule={rule}
+                      categories={categories}
+                      onDone={() => {
+                        setEditing(null);
+                      }}
+                    />
                   </li>
                 );
               }
@@ -458,7 +561,9 @@ function RulesSection({ categories }: { categories: Category[] }) {
               const conditions = [
                 rule.amount_min !== null ? `at least ${formatMoney(rule.amount_min)}` : null,
                 rule.amount_max !== null ? `at most ${formatMoney(rule.amount_max)}` : null,
-                rule.account !== null ? `on ${accounts.data?.find((a) => a.id === rule.account)?.name ?? "one account"}` : null,
+                rule.account !== null
+                  ? `on ${accounts.data?.find((a) => a.id === rule.account)?.name ?? "one account"}`
+                  : null,
               ].filter((c) => c !== null);
               return (
                 <li key={rule.id} className="flex items-center gap-3 py-2.5 text-sm">
@@ -475,10 +580,23 @@ function RulesSection({ categories }: { categories: Category[] }) {
                     </p>
                     {conditions.length > 0 && <p className="text-xs text-muted">{conditions.join(", ")}</p>}
                   </div>
-                  <Button size="sm" variant="ghost" onClick={() => { setEditing(rule.id); }}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setEditing(rule.id);
+                    }}
+                  >
                     Edit
                   </Button>
-                  <Button size="sm" variant="ghost" aria-label={`Delete rule ${rule.matcher.value}`} onClick={() => { remove.mutate(rule.id); }}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Delete rule ${rule.matcher.value}`}
+                    onClick={() => {
+                      remove.mutate(rule.id);
+                    }}
+                  >
                     Delete
                   </Button>
                 </li>
@@ -495,7 +613,10 @@ export function CategoriesPage() {
   const categories = useCategories();
   return (
     <>
-      <PageHeader title="Categories and rules" subtitle="Organize spending and teach Ishi how to sort new transactions." />
+      <PageHeader
+        title="Categories and rules"
+        subtitle="Organize spending and teach Ishi how to sort new transactions."
+      />
       {categories.isPending ? (
         <Card>
           <LoadingRows rows={6} label="Loading categories" />

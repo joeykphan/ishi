@@ -1,0 +1,111 @@
+name: Image
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: Dockerfile target, dev or prod. The image is ghcr.io/<owner>/ishi-<target>.
+        type: string
+        required: true
+      push:
+        description: Push the image to GHCR and scan it by digest. Otherwise load it into the runner's Docker and scan it there.
+        type: boolean
+        default: false
+      tags:
+        description: Tag rules for docker/metadata-action, one per line.
+        type: string
+        required: true
+    outputs:
+      image:
+        description: The image name, without a tag.
+        value: ${{ jobs.build.outputs.image }}
+      digest:
+        description: The pushed manifest digest. Empty when push is false.
+        value: ${{ jobs.build.outputs.digest }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: build and scan ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      image: ${{ steps.prepare.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the image name and toolchain versions
+        id: prepare
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ishi-$TARGET"
+            echo "rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+            echo "node=$(cat web/.node-version)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - if: inputs.push
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the image
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.prepare.outputs.image }}
+          tags: ${{ inputs.tags }}
+
+      - name: Build
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ${{ inputs.target }}
+          build-args: |
+            RUST_VERSION=${{ steps.prepare.outputs.rust }}
+            NODE_VERSION=${{ steps.prepare.outputs.node }}
+            VITE_TELLER_APP_ID=${{ vars.TELLER_APP_ID }}
+            VITE_TELLER_ENV=${{ vars.TELLER_ENV || 'development' }}
+          push: ${{ inputs.push }}
+          load: ${{ !inputs.push }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=image-${{ inputs.target }}
+          cache-to: type=gha,mode=max,scope=image-${{ inputs.target }}
+
+      - name: Pick the image to scan
+        id: scan
+        env:
+          PUSHED: ${{ inputs.push }}
+          IMAGE: ${{ steps.prepare.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          LOCAL_TAG: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+        run: |
+          if [ "$PUSHED" = true ]; then
+            ref="$IMAGE@$DIGEST"
+            docker pull --quiet "$ref"
+          else
+            ref="$LOCAL_TAG"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Scanning $ref"
+
+      - name: Gate on HIGH and CRITICAL
+        uses: ./.github/actions/trivy
+        with:
+          args: image --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 ${{ steps.scan.outputs.ref }}

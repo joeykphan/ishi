@@ -1,0 +1,50 @@
+name: Set up Rust
+description: Install the toolchain from rust-toolchain.toml, restore the cargo cache, and install cargo tools.
+inputs:
+  cache-key:
+    description: Names the cargo cache. Leave it empty to skip the cache.
+    default: ""
+  tools:
+    description: Space-separated cargo tools to install, from nextest and llvm-cov.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install the toolchain
+      shell: bash
+      run: rustup toolchain install && rustc --version
+    - name: Restore the cargo cache
+      if: inputs.cache-key != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          target/
+        key: cargo-${{ runner.os }}-${{ inputs.cache-key }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-${{ inputs.cache-key }}-
+    - name: Install cargo tools
+      if: inputs.tools != ''
+      shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+      run: |
+        install_tool() {
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/$1.tar.gz" "$2"
+          echo "$3  $RUNNER_TEMP/$1.tar.gz" | sha256sum --check --strict
+          tar xzf "$RUNNER_TEMP/$1.tar.gz" -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+        }
+        for tool in $TOOLS; do
+          case "$tool" in
+            nextest)
+              install_tool nextest \
+                https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.140/cargo-nextest-0.9.140-x86_64-unknown-linux-gnu.tar.gz \
+                4ee9aaa0d0171a985a5d0eb735b87355894c1c455972e9674fb9fdbd1387c9a3 ;;
+            llvm-cov)
+              install_tool llvm-cov \
+                https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.8.7/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
+                9a75fe29538d3800b3da57f6f6efb64cba5c720a257bf0cb8b51f39d495a9168 ;;
+            *) echo "unknown tool: $tool" >&2; exit 1 ;;
+          esac
+        done

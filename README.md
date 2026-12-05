@@ -13,13 +13,14 @@ Ishi runs the budget without daily attention:
 
 ## Prerequisites
 
-Install these tools. The versions are the ones the tests last ran with.
+Install these tools. Files in the repository pin the Rust, Node.js, and pnpm versions, and CI reads the same files.
 
-- Rust 1.96, through [rustup](https://rustup.rs)
-- Node.js 26
-- pnpm 12
+- Rust 1.96.1, through [rustup](https://rustup.rs). `rust-toolchain.toml` pins it, and rustup installs it on first use.
+- Node.js 26.14.0. `web/.node-version` pins it.
+- pnpm 12.25.1. `packageManager` in `web/package.json` pins it.
 - [just](https://github.com/casey/just) 1.59
 - `sqlite3`, to back up the database
+- Docker, to build the images and to run the CI checks locally
 
 ## Run it locally
 
@@ -69,6 +70,20 @@ just e2e
 ```
 
 `just e2e` builds the release binaries and the frontend. It then starts fake-teller and the server on a temporary database and drives the app in Chromium.
+
+## Run the CI checks locally
+
+GitHub Actions runs `.github/workflows/ci.yml` on each pull request and each push to `main`. These recipes run the same checks through Docker, so you can reproduce a failure without a push:
+
+| Recipe | Check |
+|---|---|
+| `just ci-lint` | actionlint on the workflows. |
+| `just scan` | trivy scan of the repository. It fails on HIGH or CRITICAL findings. |
+| `just image dev`, `just image prod` | Build `ishi-dev:local` or `ishi-prod:local` from the Dockerfile. |
+| `just scan-image dev`, `just scan-image prod` | trivy scan of the local image. It fails on HIGH or CRITICAL findings. |
+| `just coverage` | Rust and web coverage. It fails under the thresholds. |
+
+The Rust threshold is `fail-under-lines` in `Cargo.toml`. The web threshold is `coverage.thresholds` in `web/vite.config.ts`. Each threshold is the coverage measured when it was set, rounded down.
 
 ## Get Teller credentials
 
@@ -199,6 +214,41 @@ Keep `BIND_ADDR` on `127.0.0.1` and let Tailscale serve the app over HTTPS on yo
 3. Open `https://<machine-name>.<tailnet-name>.ts.net` from any device on your tailnet.
 
 Only devices on your tailnet can reach the app.
+
+## Run it in Docker
+
+Each push to `main` publishes two images to GHCR:
+
+- `ghcr.io/joeykphan/ishi-prod` holds the server and the frontend. Its tags are `main` and `sha-<commit>`. A release adds the version and `latest`.
+- `ghcr.io/joeykphan/ishi-dev` is a demo. It adds fake-teller and the fake Teller Connect, so it needs no Teller account. Its tags are `main` and `sha-<commit>`.
+
+Both images run as uid 65532, listen on `0.0.0.0:8080`, and keep the database at `/data/ishi.db` in the `/data` volume.
+
+To try the demo, run it and open `http://localhost:8080`:
+
+```sh
+docker run --rm -p 8080:8080 ghcr.io/joeykphan/ishi-dev:main
+```
+
+**Link account** links the `token_alex` fixture bank.
+
+To run the app, keep the data in a named volume:
+
+```sh
+docker run -d --name ishi -p 127.0.0.1:8080:8080 -v ishi-data:/data ghcr.io/joeykphan/ishi-prod:latest
+```
+
+Mount the Teller certificate and key read-only, make them readable by uid 65532, and set `TELLER_CERT_PATH` and `TELLER_KEY_PATH` to their paths in the container.
+
+The frontend reads the Teller application id when it is built. Set the repository variables `TELLER_APP_ID` and `TELLER_ENV` before CI builds the prod image. `TELLER_ENV` defaults to `development`. To build the image yourself, pass them as build arguments:
+
+```sh
+docker build --target prod --build-arg VITE_TELLER_APP_ID=app_xxxxxxxxxxxxxxxxxxxxx -t ishi-prod .
+```
+
+## Release a version
+
+Push a tag such as `v1.2.0`. `.github/workflows/release.yml` builds and scans the prod image, tags it `1.2.0`, `1.2`, `1`, and `latest`, and creates a GitHub Release. The release notes give the image by digest, and the release has a CycloneDX SBOM of the image attached. A prerelease tag such as `v1.2.0-rc.1` does not move `latest`.
 
 ## Back up the database
 

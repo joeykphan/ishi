@@ -1,5 +1,8 @@
 # Ishi recipes. Run `just --list` to see them.
 
+trivy_image := `sed -n 's/.*\(aquasec\/trivy:[0-9.]*\).*/\1/p' .github/actions/trivy/action.yml`
+trivy := "docker run --rm -e TRIVY_NO_PROGRESS=true -v /var/run/docker.sock:/var/run/docker.sock -v ishi-trivy-cache:/root/.cache/trivy -v " + justfile_directory() + ":/src -w /src " + trivy_image
+
 # Run every Rust test. This also regenerates web/src/api/generated/.
 test:
     cargo test --workspace
@@ -30,3 +33,29 @@ e2e:
     pnpm --dir web install --frozen-lockfile
     pnpm --dir web exec playwright install chromium
     pnpm --dir web e2e
+
+# Lint the GitHub Actions workflows with actionlint.
+ci-lint:
+    docker run --rm -v "{{justfile_directory()}}:/repo" -w /repo rhysd/actionlint:1.7.12
+
+# Scan the repository with trivy like CI does, and fail on HIGH or CRITICAL findings.
+scan:
+    {{trivy}} fs --scanners vuln,secret,misconfig --skip-dirs web/node_modules,target --severity HIGH,CRITICAL --exit-code 1 .
+
+# Build a Dockerfile target, dev or prod, as ishi-<target>:local. `just image dev` and `just image target=dev` both work.
+image target="prod":
+    docker build --target {{trim_start_match(target, "target=")}} \
+        --build-arg RUST_VERSION="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" \
+        --build-arg NODE_VERSION="$(cat web/.node-version)" \
+        -t ishi-{{trim_start_match(target, "target=")}}:local .
+
+# Scan ishi-<target>:local with trivy like CI does, and fail on HIGH or CRITICAL findings.
+scan-image target="prod":
+    {{trivy}} image --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 ishi-{{trim_start_match(target, "target=")}}:local
+
+# Measure Rust and web coverage, write cobertura reports, and fail under the CI thresholds.
+coverage:
+    cargo llvm-cov nextest --workspace --all-features --no-report
+    cargo llvm-cov report --cobertura --output-path target/llvm-cov-target/cobertura.xml
+    cargo llvm-cov report --summary-only --fail-under-lines "$(sed -n 's/^fail-under-lines = //p' Cargo.toml)"
+    pnpm --dir web coverage

@@ -16,5 +16,12 @@ export default defineConfig(({ command }) => ({
     setupFiles: ["src/test/setup.ts"],
     exclude: [...configDefaults.exclude, "e2e/**"],
     css: false,
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/mocks/**", "src/api/generated/**"],
+      reporter: ["text", "text-summary", "cobertura"],
+      thresholds: { lines: 60 },
+    },
   },
 }));

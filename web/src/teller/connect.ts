@@ -62,7 +62,13 @@ export function parseTellerEnrollment(payload: unknown): LinkEnrollmentRequest {
   };
 }
 
-function tellerConnector({ applicationId, environment }: { applicationId: string; environment: string }): BankConnector {
+function tellerConnector({
+  applicationId,
+  environment,
+}: {
+  applicationId: string;
+  environment: string;
+}): BankConnector {
   return {
     open: async () => {
       if (applicationId === "") {

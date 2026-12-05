@@ -19,7 +19,9 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={cx("rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)]", className)}>
+    <section
+      className={cx("rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)]", className)}
+    >
       {title !== undefined && (
         <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-3 sm:px-5">
           <h2 className="text-sm font-semibold text-text">{title}</h2>
@@ -161,7 +163,12 @@ const toneStyles: Record<Tone, { className: string; icon: IconName }> = {
 export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
   const style = toneStyles[tone];
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", style.className)}>
+    <span
+      className={cx(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+        style.className,
+      )}
+    >
       <Icon name={style.icon} width={12} height={12} strokeWidth={2.5} />
       {children}
     </span>
@@ -182,7 +189,13 @@ export function TransferBadge() {
 }
 
 export function Swatch({ color, className }: { color: string; className?: string }) {
-  return <span aria-hidden="true" className={cx("inline-block size-2.5 shrink-0 rounded-full", className)} style={{ background: color }} />;
+  return (
+    <span
+      aria-hidden="true"
+      className={cx("inline-block size-2.5 shrink-0 rounded-full", className)}
+      style={{ background: color }}
+    />
+  );
 }
 
 export function Segmented<T extends string>({
@@ -197,7 +210,11 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5"
+    >
       {options.map((option) => (
         <button
           key={option.value}

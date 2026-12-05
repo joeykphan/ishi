@@ -29,8 +29,7 @@ export function createQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         staleTime: 30_000,
-        retry: (count, error) =>
-          !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
+        retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
         refetchOnWindowFocus: false,
       },
     },
@@ -52,11 +51,9 @@ export const keys = {
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.users });
-export const useEnrollments = () =>
-  useQuery({ queryKey: keys.enrollments, queryFn: api.enrollments });
+export const useEnrollments = () => useQuery({ queryKey: keys.enrollments, queryFn: api.enrollments });
 export const useAccounts = () => useQuery({ queryKey: keys.accounts, queryFn: api.accounts });
-export const useCategories = () =>
-  useQuery({ queryKey: keys.categories, queryFn: api.categories });
+export const useCategories = () => useQuery({ queryKey: keys.categories, queryFn: api.categories });
 export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: api.rules });
 
 export const useBudget = (month: Month) =>
@@ -78,8 +75,7 @@ export const useTransactions = (filter: Omit<TransactionQuery, "cursor">) =>
 export const useTransactionPages = (filter: Omit<TransactionQuery, "cursor">) =>
   useInfiniteQuery({
     queryKey: [...keys.transactions, "infinite", filter],
-    queryFn: ({ pageParam }) =>
-      api.transactions(pageParam === null ? filter : { ...filter, cursor: pageParam }),
+    queryFn: ({ pageParam }) => api.transactions(pageParam === null ? filter : { ...filter, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last: TransactionPage) => last.next_cursor,
     placeholderData: (previous) => previous,
@@ -95,8 +91,7 @@ export const useRulePreview = (rule: RuleInput | null) =>
 
 function useInvalidate() {
   const client = useQueryClient();
-  return (...queryKeys: QueryKey[]) =>
-    Promise.all(queryKeys.map((queryKey) => client.invalidateQueries({ queryKey })));
+  return (...queryKeys: QueryKey[]) => Promise.all(queryKeys.map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
 export function useLogin() {
@@ -131,17 +126,9 @@ export function useCreateUser() {
 export function useCategorize() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({
-      id,
-      category,
-      createRule,
-    }: {
-      id: TransactionId;
-      category: CategoryId;
-      createRule: boolean;
-    }) => api.updateTransaction(id, { category_id: category, create_rule: createRule }),
-    onSuccess: () =>
-      invalidate(keys.transactions, keys.dashboard, keys.budget, keys.rules, keys.rulePreview),
+    mutationFn: ({ id, category, createRule }: { id: TransactionId; category: CategoryId; createRule: boolean }) =>
+      api.updateTransaction(id, { category_id: category, create_rule: createRule }),
+    onSuccess: () => invalidate(keys.transactions, keys.dashboard, keys.budget, keys.rules, keys.rulePreview),
   });
 }
 
@@ -173,8 +160,9 @@ export function useApplySuggestions(month: Month) {
 export function useSaveCategory() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { id: CategoryId; patch: UpdateCategoryRequest } | { id: null; create: CreateCategoryRequest }) =>
-      input.id === null ? api.createCategory(input.create) : api.updateCategory(input.id, input.patch),
+    mutationFn: (
+      input: { id: CategoryId; patch: UpdateCategoryRequest } | { id: null; create: CreateCategoryRequest },
+    ) => (input.id === null ? api.createCategory(input.create) : api.updateCategory(input.id, input.patch)),
     onSuccess: () => invalidate(keys.categories, keys.budget, keys.dashboard),
   });
 }
@@ -208,7 +196,6 @@ export function useSync() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: api.sync,
-    onSuccess: () =>
-      invalidate(keys.enrollments, keys.accounts, keys.transactions, keys.dashboard, keys.budget),
+    onSuccess: () => invalidate(keys.enrollments, keys.accounts, keys.transactions, keys.dashboard, keys.budget),
   });
 }

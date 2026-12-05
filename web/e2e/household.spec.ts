@@ -7,7 +7,11 @@ const sam = { name: "Sam", email: "sam@ishi.test", password: "battery staple" };
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 function kpi(page: Page, label: string) {
-  return page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd").first();
+  return page
+    .locator("dl > div")
+    .filter({ has: page.getByText(label, { exact: true }) })
+    .locator("dd")
+    .first();
 }
 
 async function api<T>(page: Page, path: string): Promise<T> {

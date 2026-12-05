@@ -9,13 +9,7 @@ import { formatDay } from "../../lib/month";
 
 const PAGE = 5;
 
-export function ReviewQueue({
-  owner,
-  categories,
-}: {
-  owner: UserId | undefined;
-  categories: Category[];
-}) {
+export function ReviewQueue({ owner, categories }: { owner: UserId | undefined; categories: Category[] }) {
   const ownerFilter = owner === undefined ? {} : { owner };
   const queue = useTransactions({ uncategorized: true, ...ownerFilter });
   const accounts = useAccounts();
@@ -62,8 +56,7 @@ export function ReviewQueue({
       )}
       <ul aria-label="Needs review" className="divide-y divide-border">
         {items.slice(0, visible).map((tx) => {
-          const suggested =
-            tx.suggested_category === null ? undefined : byId.get(tx.suggested_category);
+          const suggested = tx.suggested_category === null ? undefined : byId.get(tx.suggested_category);
           const account = accounts.data?.find((a) => a.id === tx.account);
           return (
             <li key={tx.id} className="px-4 py-3 sm:px-5">
