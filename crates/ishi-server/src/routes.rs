@@ -2,7 +2,7 @@
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use hearth_core::{AccountId, Categorization, CategoryId, Rule, RuleId, TransactionId, UserId};
+use ishi_core::{AccountId, Categorization, CategoryId, Rule, RuleId, TransactionId, UserId};
 use sqlx::{FromRow, QueryBuilder, Sqlite};
 
 use crate::api::{
@@ -181,7 +181,7 @@ pub(crate) async fn list_accounts(
                     id: UserId(r.owner_id),
                     name: r.owner_name,
                 },
-                balance: r.balance.map(hearth_core::Money),
+                balance: r.balance.map(ishi_core::Money),
             })
         })
         .collect::<sqlx::Result<_>>()?;
@@ -388,11 +388,11 @@ fn validate_category(name: &str, group: &str, color: &str) -> ApiResult<()> {
     Ok(())
 }
 
-fn kind_str(kind: hearth_core::CategoryKind) -> &'static str {
+fn kind_str(kind: ishi_core::CategoryKind) -> &'static str {
     match kind {
-        hearth_core::CategoryKind::Expense => "expense",
-        hearth_core::CategoryKind::Income => "income",
-        hearth_core::CategoryKind::Transfer => "transfer",
+        ishi_core::CategoryKind::Expense => "expense",
+        ishi_core::CategoryKind::Income => "income",
+        ishi_core::CategoryKind::Transfer => "transfer",
     }
 }
 

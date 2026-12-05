@@ -9,7 +9,7 @@ describe("login", () => {
     resetMockState({ today: TODAY, session: null });
     const { user } = renderApp("/");
 
-    await user.type(await screen.findByLabelText("Email"), "alex@hearth.test");
+    await user.type(await screen.findByLabelText("Email"), "alex@ishi.test");
     await user.type(screen.getByLabelText("Password"), "not-the-password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 

@@ -1,7 +1,7 @@
-//! Pure domain logic for Hearth. Nothing in this crate performs IO.
+//! Pure domain logic for Ishi. Nothing in this crate performs IO.
 //!
 //! Money is signed cents with outflow negative for every account type. The
-//! Teller adapter in `hearth-server` normalizes signs before data reaches here.
+//! Teller adapter in `ishi-server` normalizes signs before data reaches here.
 
 mod budget;
 mod categorize;

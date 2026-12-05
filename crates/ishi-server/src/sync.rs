@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use chrono::{Days, NaiveDate, Utc};
-use hearth_core::{AccountId, Money};
+use ishi_core::{AccountId, Money};
 use sqlx::{FromRow, SqlitePool};
 use tokio::task::JoinHandle;
 

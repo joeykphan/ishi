@@ -18,7 +18,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (me.isPending) {
     return (
-      <div role="status" aria-label="Loading Hearth" className="grid min-h-dvh place-items-center">
+      <div role="status" aria-label="Loading Ishi" className="grid min-h-dvh place-items-center">
         <span className="size-6 animate-spin rounded-full border-2 border-surface-3 border-t-accent" />
       </div>
     );

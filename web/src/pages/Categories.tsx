@@ -432,7 +432,7 @@ function RulesSection({ categories }: { categories: Category[] }) {
       }
     >
       <div className="space-y-3 px-4 pb-4 sm:px-5">
-        <p className="text-xs text-muted">Hearth checks rules from top to bottom. The first match sets the category.</p>
+        <p className="text-xs text-muted">Ishi checks rules from top to bottom. The first match sets the category.</p>
         {editing === "new" && (
           <RuleForm rule={null} categories={categories} onDone={() => { setEditing(null); }} />
         )}
@@ -495,7 +495,7 @@ export function CategoriesPage() {
   const categories = useCategories();
   return (
     <>
-      <PageHeader title="Categories and rules" subtitle="Organize spending and teach Hearth how to sort new transactions." />
+      <PageHeader title="Categories and rules" subtitle="Organize spending and teach Ishi how to sort new transactions." />
       {categories.isPending ? (
         <Card>
           <LoadingRows rows={6} label="Loading categories" />

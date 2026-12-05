@@ -1,6 +1,6 @@
 # fake-teller
 
-fake-teller is an axum server that mimics the parts of the [Teller API](https://teller.io/docs/api) that Hearth uses. Rust integration tests and the Playwright end-to-end test run against it, so no test needs a real Teller token.
+fake-teller is an axum server that mimics the parts of the [Teller API](https://teller.io/docs/api) that Ishi uses. Rust integration tests and the Playwright end-to-end test run against it, so no test needs a real Teller token.
 
 ## Run it
 
@@ -10,7 +10,7 @@ Run the binary on `127.0.0.1:8787`:
 cargo run -p fake-teller
 ```
 
-Set `FAKE_TELLER_PORT` to use another port. Point the Hearth server at it with `TELLER_BASE_URL=http://127.0.0.1:8787`.
+Set `FAKE_TELLER_PORT` to use another port. Point the Ishi server at it with `TELLER_BASE_URL=http://127.0.0.1:8787`.
 
 In Rust tests, call `fake_teller::spawn().await?` to serve on an ephemeral port. The returned `Running` has a `base_url` field and stops the server when dropped.
 

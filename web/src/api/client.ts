@@ -75,7 +75,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
       body: body === undefined ? null : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError({ status: 0, code: "network", message: "Can't reach the Hearth server." });
+    throw new ApiError({ status: 0, code: "network", message: "Can't reach the Ishi server." });
   }
   if (!response.ok) throw await parseError(response);
   if (response.status === 204) return undefined as T;

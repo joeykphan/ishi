@@ -21,7 +21,7 @@ pub struct TellerIdentity {
 pub struct Config {
     /// `BIND_ADDR`, default `127.0.0.1:8080`.
     pub bind: SocketAddr,
-    /// `DATABASE_PATH`, default `hearth.db`. Created if missing.
+    /// `DATABASE_PATH`, default `ishi.db`. Created if missing.
     pub database_path: PathBuf,
     /// `WEB_DIST`, default `web/dist`. Served with an SPA fallback.
     pub web_dist: PathBuf,
@@ -77,7 +77,7 @@ impl Config {
         Ok(Config {
             bind,
             database_path: get("DATABASE_PATH")
-                .unwrap_or_else(|| "hearth.db".to_owned())
+                .unwrap_or_else(|| "ishi.db".to_owned())
                 .into(),
             web_dist: get("WEB_DIST")
                 .unwrap_or_else(|| "web/dist".to_owned())

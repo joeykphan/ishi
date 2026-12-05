@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
-use hearth_core::{
+use ishi_core::{
     AccountId, AmountRange, Categorization, CategoryId, Classifier, Confidence, Money, Pattern,
     Rule, RuleId, RuleMatch, StarterCategory, Starters, TransactionId, TransferCandidate,
     TransferKind, TxDetails, TxStatus, UserId, categorize, pair_transfers,

@@ -117,7 +117,7 @@ export function DashboardPage() {
               </Link>
             }
           >
-            Hearth pulls transactions from your banks through Teller and keeps them up to date.
+            Ishi pulls transactions from your banks through Teller and keeps them up to date.
           </EmptyState>
         </Card>
       </>

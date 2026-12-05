@@ -17,10 +17,10 @@ function Logo() {
     <span className="flex items-center gap-2 text-base font-semibold tracking-tight">
       <span className="grid size-7 place-items-center rounded-lg bg-accent text-on-accent">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-          <path d="M12 3c1.8 3.2 5 5.4 5 9.5A5 5 0 0 1 12 18a5 5 0 0 1-5-5.5c0-2 1-3.4 2-4.5.3 1.5 1 2.5 2 3 0-3 .3-5.5 1-8z" />
+          <ellipse cx="12" cy="18" rx="7" ry="2.7" /><ellipse cx="12.4" cy="12.4" rx="5" ry="2.3" /><ellipse cx="11.8" cy="7.6" rx="3.2" ry="2" />
         </svg>
       </span>
-      Hearth
+      Ishi
     </span>
   );
 }

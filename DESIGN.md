@@ -1,6 +1,6 @@
-# Hearth design: household budget, v1
+# Ishi design: household budget, v1
 
-Hearth is a self-hosted budget app for one household. Two people each link their bank accounts through Teller. Transactions sync automatically and get a category from rules, a local classifier, or the bank's own category label. Hearth pairs transfers between the household's accounts, so a card payment never counts as spending. A dashboard shows where the month stands. This document is the contract that the backend and frontend both build against.
+Ishi is a self-hosted budget app for one household. Two people each link their bank accounts through Teller. Transactions sync automatically and get a category from rules, a local classifier, or the bank's own category label. Ishi pairs transfers between the household's accounts, so a card payment never counts as spending. A dashboard shows where the month stands. This document is the contract that the backend and frontend both build against.
 
 ## Scope of v1
 
@@ -17,14 +17,14 @@ Out of scope for v1: push notifications, investments, bills, goals, CSV import, 
 
 ```
 Cargo.toml                 workspace
-crates/hearth-core/        pure domain: types, classifier, budget math. No IO.
-crates/hearth-server/      axum API, sqlx SQLite, Teller client, sync worker, auth
+crates/ishi-core/        pure domain: types, classifier, budget math. No IO.
+crates/ishi-server/      axum API, sqlx SQLite, Teller client, sync worker, auth
 crates/fake-teller/        axum server that mimics the Teller API from fixtures. Used by Rust tests and e2e.
 web/                       Vite + React + TypeScript
 web/src/api/generated/     TypeScript types exported from Rust with ts-rs. Never edit by hand.
 ```
 
-## Core types (hearth-core)
+## Core types (ishi-core)
 
 Money is `i64` minor units (cents) in a `Money` newtype. Outflow is negative and inflow is positive for every account type. The Teller adapter normalizes signs at the boundary, so nothing past the adapter knows how Teller signs amounts.
 
@@ -90,7 +90,7 @@ pub struct Rule {
 
 The classifier is multinomial naive Bayes with Laplace smoothing. Features are lowercase tokens of `merchant` and `description` with digits stripped, plus `pc:<provider_category>`. It trains on transactions whose categorization is `Manual` or `Rule`. It rebuilds from the database at startup and after each manual change. A household has thousands of rows at most, so a full rebuild costs milliseconds and needs no stored model. Training never reads `Model`, `Provider`, or `Transfer` labels.
 
-The classifier abstains until it has trained on two categories, so on a first sync the bank's label categorizes most rows. `BANK_CATEGORIES` in `hearth-core` lists all 28 values of Teller's `details.category`. It maps each one to a starter category, or to nothing when the value covers too many kinds of spending to guess: `accommodation`, `advertising`, `charity`, `education`, `general`, `insurance`, `investment`, `loan`, `office`, `service`, and `tax`. The starter categories are the 14 that the first migration seeds. A `starter` key on each one keeps the mapping working after a rename.
+The classifier abstains until it has trained on two categories, so on a first sync the bank's label categorizes most rows. `BANK_CATEGORIES` in `ishi-core` lists all 28 values of Teller's `details.category`. It maps each one to a starter category, or to nothing when the value covers too many kinds of spending to guess: `accommodation`, `advertising`, `charity`, `education`, `general`, `insurance`, `investment`, `loan`, `office`, `service`, and `tax`. The starter categories are the 14 that the first migration seeds. A `starter` key on each one keeps the mapping working after a rename.
 
 ### Detecting transfers
 
@@ -121,7 +121,7 @@ pub enum Pace { NoBudget, OnTrack, AtRisk { projected_overspend: Money }, Over }
 - `suggest(category, history)` returns the median of monthly spending over the last 6 complete months that have data, rounded up to the next $5. It returns nothing when fewer than 2 months have data.
 - `Alert`s are derived on read from `Pace`. Nothing stores them.
 
-## Storage (hearth-server, SQLite via sqlx migrations)
+## Storage (ishi-server, SQLite via sqlx migrations)
 
 Tables: `users`, `sessions`, `enrollments` (Teller access token, owner user, institution, status), `accounts` (enrollment, provider id, name, type, subtype, last4, owner user, balance cache), `transactions` (unique `(account_id, provider_id)`, and `transfer_id` for the other half of a transfer), `categories` (`starter` names a seeded category), `rules`, `budget_assignments` (`(category_id, month)` primary key), `sync_runs` (enrollment, started, finished, outcome, counts).
 
@@ -186,8 +186,8 @@ Stack: React 19, Vite, TanStack Query, React Router, Tailwind, and Recharts. Use
 
 ## Tests
 
-- hearth-core: unit tests for rule precedence, the bank category table, the classifier (learns from corrections, abstains below threshold), transfer pairing, budget rollover, pacing, the at-risk threshold, partial first months, and suggestions.
-- hearth-server: integration tests that boot the server on a temp SQLite file with fake-teller in the same process. They cover login, linking an enrollment, sync (first sync, re-sync, a pending transaction replaced by a posted one, a disconnected enrollment), the review queue after a first sync, transfer pairing and its effect on `spent`, categorization through the API, budget and dashboard responses, and shutdown during a sync. No test needs a Teller token.
+- ishi-core: unit tests for rule precedence, the bank category table, the classifier (learns from corrections, abstains below threshold), transfer pairing, budget rollover, pacing, the at-risk threshold, partial first months, and suggestions.
+- ishi-server: integration tests that boot the server on a temp SQLite file with fake-teller in the same process. They cover login, linking an enrollment, sync (first sync, re-sync, a pending transaction replaced by a posted one, a disconnected enrollment), the review queue after a first sync, transfer pairing and its effect on `spent`, categorization through the API, budget and dashboard responses, and shutdown during a sync. No test needs a Teller token.
 - web: Vitest and Testing Library with MSW for components. One Playwright test drives the real binary with fake-teller: log in, link, sync, categorize, pay the card, and see the dashboard change.
 
 ## Running
@@ -227,7 +227,7 @@ The Budget math section above now holds three changes. Rollover starts at the fi
 
 - `GET /api/users` returns every household member as `Me[]`.
 - `GET /api/me` and other authenticated routes return 401 with code `setup_required` while no user exists, and `unauthenticated` otherwise. A wrong password returns `invalid_credentials`.
-- Sessions last 30 days in an HttpOnly, SameSite=Lax cookie named `hearth_session`. The cookie is not marked Secure, because v1 runs over plain HTTP on Tailscale.
+- Sessions last 30 days in an HttpOnly, SameSite=Lax cookie named `ishi_session`. The cookie is not marked Secure, because v1 runs over plain HTTP on Tailscale.
 - `Enrollment` adds `last_error`. `owner` on enrollments and accounts is `{id, name}`. `Account` adds `subtype` and `institution`. Enum values on the wire are snake_case, such as `"active"` and `"depository"`.
 - `GET /api/transactions` returns `{items, next_cursor}`, 100 per page, newest first. The cursor is opaque text. Every transaction has `suggested_category`, the classifier's top guess for an uncategorized row even below the threshold, and null otherwise.
 - `PATCH /api/transactions/:id` with `create_rule: true` reuses an existing plain `MerchantEquals` rule for the merchant, or inserts one ahead of every other rule.
@@ -252,4 +252,4 @@ v1 sent every new transaction to review, counted card payments as spending, and 
 
 ### Configuration
 
-The server reads `BIND_ADDR` (default `127.0.0.1:8080`) and `DATABASE_PATH` (default `hearth.db`) in addition to `TELLER_BASE_URL`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`, `SYNC_INTERVAL_MINUTES`, and `WEB_DIST`. `SYNC_INTERVAL_MINUTES=0` turns off the background sync.
+The server reads `BIND_ADDR` (default `127.0.0.1:8080`) and `DATABASE_PATH` (default `ishi.db`) in addition to `TELLER_BASE_URL`, `TELLER_CERT_PATH`, `TELLER_KEY_PATH`, `SYNC_INTERVAL_MINUTES`, and `WEB_DIST`. `SYNC_INTERVAL_MINUTES=0` turns off the background sync.

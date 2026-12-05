@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 // Workers re-evaluate this file, so the temp dir is created once and handed down through the environment.
-process.env.HEARTH_E2E_DIR ??= mkdtempSync(join(tmpdir(), "hearth-e2e-"));
-const dir = process.env.HEARTH_E2E_DIR;
+process.env.ISHI_E2E_DIR ??= mkdtempSync(join(tmpdir(), "ishi-e2e-"));
+const dir = process.env.ISHI_E2E_DIR;
 
 export const FAKE_TELLER_URL = "http://127.0.0.1:18787";
 const SERVER_ADDR = "127.0.0.1:18080";
@@ -34,12 +34,12 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      command: `pnpm exec vite build --outDir ${dist} --emptyOutDir && cargo build --release -p hearth-server && ../target/release/hearth-server`,
+      command: `pnpm exec vite build --outDir ${dist} --emptyOutDir && cargo build --release -p ishi-server && ../target/release/ishi-server`,
       env: {
         VITE_TELLER_CONNECT: "fake",
         VITE_FAKE_TELLER_TOKEN: "token_alex",
         BIND_ADDR: SERVER_ADDR,
-        DATABASE_PATH: join(dir, "hearth.db"),
+        DATABASE_PATH: join(dir, "ishi.db"),
         WEB_DIST: dist,
         TELLER_BASE_URL: FAKE_TELLER_URL,
         SYNC_INTERVAL_MINUTES: "0",

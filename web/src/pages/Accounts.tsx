@@ -148,7 +148,7 @@ export function AccountsPage() {
 
   return (
     <>
-      <PageHeader title="Accounts" subtitle="Each of you links your own banks. Hearth syncs them every hour." actions={actions} />
+      <PageHeader title="Accounts" subtitle="Each of you links your own banks. Ishi syncs them every hour." actions={actions} />
       {(connect.isError || sync.isError) && (
         <p role="alert" className="mb-4 rounded-xl bg-critical-soft px-4 py-2.5 text-sm text-critical-ink">
           {errorMessage(connect.error ?? sync.error)}
@@ -166,7 +166,7 @@ export function AccountsPage() {
       ) : enrollments.data.length === 0 ? (
         <Card>
           <EmptyState icon="bank" title="No banks linked" action={<Button variant="primary" icon="plus" onClick={() => { connect.mutate(); }}>Link your first bank</Button>}>
-            Link a bank through Teller. Hearth reads transactions and balances. It can't move money.
+            Link a bank through Teller. Ishi reads transactions and balances. It can't move money.
           </EmptyState>
         </Card>
       ) : (

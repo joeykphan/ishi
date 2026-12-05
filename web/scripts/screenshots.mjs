@@ -7,8 +7,8 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:8080";
-const email = process.env.HEARTH_EMAIL ?? "alex@hearth.test";
-const password = process.env.HEARTH_PASSWORD ?? "hearth-demo";
+const email = process.env.ISHI_EMAIL ?? "alex@ishi.test";
+const password = process.env.ISHI_PASSWORD ?? "ishi-demo";
 const outDir = new URL("../screenshots/", import.meta.url);
 
 const pages = {

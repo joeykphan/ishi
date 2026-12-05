@@ -3,7 +3,7 @@
 use std::ops::Deref;
 use std::sync::{Arc, RwLock};
 
-use hearth_core::Classifier;
+use ishi_core::Classifier;
 use sqlx::SqlitePool;
 use tokio::task::JoinHandle;
 

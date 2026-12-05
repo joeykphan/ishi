@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Dashboard, TransactionPage } from "../src/api/generated";
 import { FAKE_TELLER_URL } from "../playwright.config";
 
-const alex = { name: "Alex", email: "alex@hearth.test", password: "correct horse" };
-const sam = { name: "Sam", email: "sam@hearth.test", password: "battery staple" };
+const alex = { name: "Alex", email: "alex@ishi.test", password: "correct horse" };
+const sam = { name: "Sam", email: "sam@ishi.test", password: "battery staple" };
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 function kpi(page: Page, label: string) {

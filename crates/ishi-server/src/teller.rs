@@ -14,7 +14,7 @@ use std::future::Future;
 
 use anyhow::Context;
 use chrono::NaiveDate;
-use hearth_core::{Money, TxStatus};
+use ishi_core::{Money, TxStatus};
 use reqwest::StatusCode;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -193,7 +193,7 @@ fn parse_cents(s: &str) -> Option<i64> {
     Some(if negative { -cents } else { cents })
 }
 
-/// Teller's sign to Hearth's: outflow negative for every account type.
+/// Teller's sign to Ishi's: outflow negative for every account type.
 fn normalize(kind: AccountType, teller_cents: i64) -> Money {
     match kind {
         AccountType::Depository => Money(teller_cents),

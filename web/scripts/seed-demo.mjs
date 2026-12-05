@@ -1,4 +1,4 @@
-// Seeds a fresh Hearth server, backed by fake-teller, with a two-person household:
+// Seeds a fresh Ishi server, backed by fake-teller, with a two-person household:
 // Alex links token_alex and Sam links token_sam. The first sync categorizes most
 // transactions from the bank's labels and pairs card payments and transfers on its
 // own. One "always" rule files Netflix under Subscriptions instead of Entertainment,
@@ -10,8 +10,8 @@
 const base = process.env.BASE_URL ?? "http://127.0.0.1:8080";
 
 export const people = {
-  alex: { name: "Alex", email: "alex@hearth.test", password: "hearth-demo", token: "token_alex", bank: "Maple Credit Union" },
-  sam: { name: "Sam", email: "sam@hearth.test", password: "hearth-demo", token: "token_sam", bank: "Harbor Bank" },
+  alex: { name: "Alex", email: "alex@ishi.test", password: "ishi-demo", token: "token_alex", bank: "Maple Credit Union" },
+  sam: { name: "Sam", email: "sam@ishi.test", password: "ishi-demo", token: "token_sam", bank: "Harbor Bank" },
 };
 
 const rules = {

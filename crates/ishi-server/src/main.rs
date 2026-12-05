@@ -1,7 +1,7 @@
 use std::io::IsTerminal;
 
 use anyhow::Context;
-use hearth_server::config::Config;
+use ishi_server::config::Config;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -15,8 +15,8 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
         .with_context(|| format!("binding {}", config.bind))?;
-    tracing::info!(addr = %config.bind, db = %config.database_path.display(), teller = %config.teller_base_url, "hearth listening");
-    hearth_server::serve(&config, listener, shutdown_signal()).await
+    tracing::info!(addr = %config.bind, db = %config.database_path.display(), teller = %config.teller_base_url, "ishi listening");
+    ishi_server::serve(&config, listener, shutdown_signal()).await
 }
 
 /// Resolves on Ctrl-C or, on Unix, SIGTERM, which systemd and Docker send to stop a service.

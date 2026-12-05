@@ -23,11 +23,11 @@ export type Fixtures = {
   assignments: Map<string, number>;
 };
 
-export const MOCK_PASSWORD = "hearth";
+export const MOCK_PASSWORD = "ishi";
 
 export const users: Me[] = [
-  { id: 1, name: "Alex", email: "alex@hearth.test" },
-  { id: 2, name: "Sam", email: "sam@hearth.test" },
+  { id: 1, name: "Alex", email: "alex@ishi.test" },
+  { id: 2, name: "Sam", email: "sam@ishi.test" },
 ];
 
 export const categories: Category[] = [

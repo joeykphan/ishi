@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{Datelike, Local, NaiveDate};
-use hearth_server::config::Config;
+use ishi_server::config::Config;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
@@ -33,14 +33,14 @@ impl Harness {
         std::fs::create_dir(&dist).unwrap();
         std::fs::write(
             dist.join("index.html"),
-            "<!doctype html><title>Hearth</title>",
+            "<!doctype html><title>Ishi</title>",
         )
         .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let config = Config {
             bind: addr,
-            database_path: dir.path().join("hearth.db"),
+            database_path: dir.path().join("ishi.db"),
             web_dist: dist,
             teller_base_url: fake.base_url.clone(),
             teller_identity: None,
@@ -48,7 +48,7 @@ impl Harness {
         };
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
         let server = tokio::spawn(async move {
-            hearth_server::serve(&config, listener, async move {
+            ishi_server::serve(&config, listener, async move {
                 stopped.await.ok();
             })
             .await
@@ -1301,5 +1301,5 @@ async fn errors_use_json_bodies_and_the_spa_falls_back_to_index() {
         .await
         .unwrap();
     assert_eq!(page.status(), StatusCode::OK);
-    assert!(page.text().await.unwrap().contains("<title>Hearth</title>"));
+    assert!(page.text().await.unwrap().contains("<title>Ishi</title>"));
 }

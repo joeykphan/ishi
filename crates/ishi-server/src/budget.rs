@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use axum::extract::State;
 use chrono::{Datelike, NaiveDate};
-use hearth_core::{
+use ishi_core::{
     CategoryId, CategoryKind, Money, Month, MonthEntry, UserId, budget_line, first_complete_month,
     suggest,
 };

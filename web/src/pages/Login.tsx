@@ -10,7 +10,7 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
         <div className="mb-6 flex flex-col items-center text-center">
           <span className="mb-4 grid size-11 place-items-center rounded-xl bg-accent text-on-accent shadow-sm">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
-              <path d="M12 3c1.8 3.2 5 5.4 5 9.5A5 5 0 0 1 12 18a5 5 0 0 1-5-5.5c0-2 1-3.4 2-4.5.3 1.5 1 2.5 2 3 0-3 .3-5.5 1-8z" />
+              <ellipse cx="12" cy="18" rx="7" ry="2.7" /><ellipse cx="12.4" cy="12.4" rx="5" ry="2.3" /><ellipse cx="11.8" cy="7.6" rx="3.2" ry="2" />
             </svg>
           </span>
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
@@ -85,7 +85,7 @@ export function LoginPage() {
         </Button>
       </form>
       <p className="mt-5 text-center text-xs text-muted">
-        Setting up Hearth for the first time?{" "}
+        Setting up Ishi for the first time?{" "}
         <Link to="/setup" className="font-medium text-accent-ink hover:underline">
           Create your household
         </Link>

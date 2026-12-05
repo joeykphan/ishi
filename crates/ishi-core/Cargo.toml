@@ -1,6 +1,6 @@
 [package]
-name = "hearth-core"
-description = "Pure domain logic for Hearth: types, categorization, classifier, budget math."
+name = "ishi-core"
+description = "Pure domain logic for Ishi: types, categorization, classifier, budget math."
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

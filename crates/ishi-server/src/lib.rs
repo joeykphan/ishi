@@ -1,4 +1,4 @@
-//! The Hearth API server.
+//! The Ishi API server.
 
 pub mod api;
 mod app;

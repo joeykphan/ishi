@@ -1,7 +1,7 @@
 //! Request and response types for `/api`. Each exports to TypeScript with ts-rs.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use hearth_core::{
+use ishi_core::{
     AccountId, Alert, AmountRange, BudgetLine, Categorization, CategoryId, CategoryKind, Money,
     Month, Pace, RuleMatch, TransactionId, TxStatus, UserId,
 };
@@ -72,7 +72,7 @@ pub struct Owner {
     pub name: String,
 }
 
-/// Whether Hearth can still sync an enrollment.
+/// Whether Ishi can still sync an enrollment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum EnrollmentStatus {

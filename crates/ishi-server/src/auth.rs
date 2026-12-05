@@ -9,14 +9,14 @@ use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use hearth_core::UserId;
+use ishi_core::UserId;
 
 use crate::api::{CreateUserRequest, LoginRequest, Me};
 use crate::error::{ApiResult, AppError};
 use crate::extract::Json;
 use crate::state::AppState;
 
-const COOKIE: &str = "hearth_session";
+const COOKIE: &str = "ishi_session";
 const SESSION_DAYS: i64 = 30;
 
 /// The logged-in user. Rejects with `unauthenticated`, or `setup_required` when no user exists yet.
