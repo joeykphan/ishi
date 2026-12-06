@@ -133,7 +133,7 @@
 
     - name: Ask for a Tailscale auth key
       ansible.builtin.pause:
-        prompt: Tailscale auth key for {{ inventory_hostname }}, tagged tag:ishi
+        prompt: Tailscale auth key for {{ inventory_hostname }}, tagged tag:ishi-server
         echo: false
       register: auth_key_prompt
       when:

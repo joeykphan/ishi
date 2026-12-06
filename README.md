@@ -270,24 +270,24 @@ You need an Intel Mac with macOS 13 or later and [Homebrew](https://brew.sh) in 
 ### Prepare the tailnet
 
 1. In the [Tailscale admin console](https://login.tailscale.com/admin), open **DNS**. Turn on **MagicDNS** and **HTTPS Certificates**.
-2. Open **Access controls** and edit the policy file. This policy lets your own devices reach everything, and lets `tag:ci` reach only port 22 on devices tagged `tag:ishi`:
+2. Open **Access controls** and edit the policy file. This policy lets your own devices reach everything, and lets `tag:ci` reach only port 22 on devices tagged `tag:ishi-server`:
 
 	```json
 	{
 		"tagOwners": {
 			"tag:ci": ["autogroup:admin"],
-			"tag:ishi": ["autogroup:admin"],
+			"tag:ishi-server": ["autogroup:admin"],
 		},
 		"grants": [
 			{"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
-			{"src": ["tag:ci"], "dst": ["tag:ishi"], "ip": ["tcp:22"]},
+			{"src": ["tag:ci"], "dst": ["tag:ishi-server"], "ip": ["tcp:22"]},
 		],
 	}
 	```
 
 	The first grant replaces the default rule that allows all traffic. If your policy already has other rules, merge the two grants and the tag owners into it instead.
 
-3. Open **Settings** > **Keys** and generate an auth key with the tag `tag:ishi`. Setup uses it once to add the Mac to the tailnet. A tagged device has no key expiry.
+3. Open **Settings** > **Keys** and generate an auth key with the tag `tag:ishi-server`. Setup uses it once to add the Mac to the tailnet. A tagged device has no key expiry.
 4. Open **Settings** > **OAuth clients** and generate a client with write access to **Auth Keys** and the tag `tag:ci`. Save the client ID and the secret for GitHub.
 
 ### Run setup
