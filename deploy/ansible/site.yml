@@ -124,10 +124,10 @@
     - name: Read the Tailscale state
       ansible.builtin.command: tailscale status --json
       register: tailscale_status
-      until: tailscale_status.rc == 0 or 'NeedsLogin' in tailscale_status.stdout
+      until: tailscale_status.stdout is search('"BackendState"')
       retries: 10
       delay: 3
-      failed_when: false
+      failed_when: tailscale_status.stdout is not search('"BackendState"')
       changed_when: false
       become: true
 
