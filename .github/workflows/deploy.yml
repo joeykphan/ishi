@@ -1,0 +1,94 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Release to deploy, such as 1.2.0 or v1.2.0.
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release to deploy or roll back to, such as 1.2.0 or v1.2.0.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: deploy ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+    steps:
+      - name: Check the version and the production variables
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version=${VERSION#v}
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$VERSION is not a release version such as 1.2.0."
+            exit 1
+          fi
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ]; then
+            echo "::error::Set the DEPLOY_HOST and DEPLOY_USER variables on the production environment."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install Ansible
+        working-directory: deploy/ansible
+        run: |
+          python -m pip install --quiet ansible-core==2.22.1
+          ansible-galaxy collection install -r requirements.yml -p collections
+
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ vars.DEPLOY_HOST }}
+
+      - name: Write the SSH key, known_hosts, and inventory
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '[ishi]\n%s ansible_user=%s\n' "$DEPLOY_HOST" "$DEPLOY_USER" > "$RUNNER_TEMP/inventory"
+
+      - name: Deploy ${{ steps.version.outputs.version }}
+        working-directory: deploy/ansible
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ansible-playbook -i "$RUNNER_TEMP/inventory" --private-key ~/.ssh/deploy_key site.yml --tags app -e "ishi_version=$VERSION"
+          echo "Deployed ghcr.io/joeykphan/ishi-prod:$VERSION to $DEPLOY_HOST." >> "$GITHUB_STEP_SUMMARY"
