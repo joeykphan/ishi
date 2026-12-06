@@ -1,4 +1,206 @@
 ---
+- name: Set up the Mac
+  hosts: ishi
+  tags: [setup]
+  environment:
+    PATH: "{{ remote_path }}"
+  tasks:
+    - name: Check that the Mac can run the amd64 image in a vz VM
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.system == 'Darwin'
+          - ansible_facts.architecture == 'x86_64'
+          - ansible_facts.distribution_version is version('13', '>=')
+        fail_msg: >-
+          The image is linux/amd64 only and colima's vz VM needs macOS 13 or later.
+          This host is {{ ansible_facts.system }} {{ ansible_facts.distribution_version }} on {{ ansible_facts.architecture }}.
+        quiet: true
+
+    - name: Look for Homebrew
+      ansible.builtin.stat:
+        path: "{{ brew_prefix }}/bin/brew"
+      register: brew
+
+    - name: Require Homebrew
+      ansible.builtin.assert:
+        that: brew.stat.exists
+        fail_msg: >-
+          Homebrew is not at {{ brew_prefix }}/bin/brew. Install it from https://brew.sh
+          as {{ ansible_facts.user_id }}, then run setup again.
+        quiet: true
+
+    - name: Install colima, Docker, Compose, and Tailscale
+      community.general.homebrew:
+        name: [colima, docker, docker-compose, tailscale]
+        path: "{{ brew_prefix }}/bin"
+        state: present
+
+    - name: Create the Docker CLI plugin directory
+      ansible.builtin.file:
+        path: "{{ ansible_facts.user_dir }}/.docker/cli-plugins"
+        state: directory
+        mode: "0755"
+
+    - name: Make docker-compose available as `docker compose`
+      ansible.builtin.file:
+        src: "{{ brew_prefix }}/bin/docker-compose"
+        dest: "{{ ansible_facts.user_dir }}/.docker/cli-plugins/docker-compose"
+        state: link
+
+    - name: Create the ishi directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - "{{ ishi_home }}"
+        - "{{ ishi_home }}/secrets"
+        - "{{ ishi_home }}/backups"
+        - "{{ ishi_home }}/logs"
+
+    - name: Require both Teller paths or neither
+      ansible.builtin.assert:
+        that: (teller_cert_src | length > 0) == (teller_key_src | length > 0)
+        fail_msg: Set both teller_cert_src and teller_key_src, or neither.
+        quiet: true
+
+    - name: Copy the Teller certificate and key
+      ansible.builtin.copy:
+        src: "{{ item.src | expanduser }}"
+        dest: "{{ ishi_home }}/secrets/{{ item.dest }}"
+        mode: "0444"
+      loop:
+        - {src: "{{ teller_cert_src }}", dest: teller-cert.pem}
+        - {src: "{{ teller_key_src }}", dest: teller-key.pem}
+      loop_control:
+        label: "{{ item.dest }}"
+      when: teller_cert_src | length > 0
+
+    - name: Install the backup and restore scripts
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "{{ ishi_home }}/{{ item }}"
+        mode: "0700"
+      loop: [backup.sh, restore.sh]
+
+    - name: Install the launchd jobs
+      ansible.builtin.template:
+        src: "{{ item }}.plist.j2"
+        dest: /Library/LaunchDaemons/{{ item }}.plist
+        owner: root
+        group: wheel
+        mode: "0644"
+        validate: plutil -lint %s
+      loop: [com.ishi.colima, com.ishi.backup]
+      register: jobs
+      become: true
+
+    - name: Load the launchd jobs
+      ansible.builtin.shell: |
+        set -eu
+        if launchctl print "system/$JOB" >/dev/null 2>&1; then
+          [ "$CHANGED" = true ] || exit 0
+          launchctl bootout "system/$JOB"
+          while launchctl print "system/$JOB" >/dev/null 2>&1; do sleep 1; done
+        fi
+        launchctl bootstrap system "/Library/LaunchDaemons/$JOB.plist"
+        echo loaded
+      environment:
+        JOB: "{{ item.item }}"
+        CHANGED: "{{ item.changed | string | lower }}"
+      loop: "{{ jobs.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      register: load
+      changed_when: "'loaded' in load.stdout"
+      become: true
+
+    - name: Run tailscaled as a system daemon
+      ansible.builtin.command: tailscaled install-system-daemon
+      args:
+        creates: /Library/LaunchDaemons/com.tailscale.tailscaled.plist
+      become: true
+
+    - name: Read the Tailscale state
+      ansible.builtin.command: tailscale status --json
+      register: tailscale_status
+      until: tailscale_status.rc == 0 or 'NeedsLogin' in tailscale_status.stdout
+      retries: 10
+      delay: 3
+      failed_when: false
+      changed_when: false
+      become: true
+
+    - name: Ask for a Tailscale auth key
+      ansible.builtin.pause:
+        prompt: Tailscale auth key for {{ inventory_hostname }}, tagged tag:ishi
+        echo: false
+      register: auth_key_prompt
+      when:
+        - (tailscale_status.stdout | from_json).BackendState | default('') != 'Running'
+        - tailscale_auth_key | length == 0
+
+    - name: Join the tailnet
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - up
+          - --auth-key={{ tailscale_auth_key or auth_key_prompt.user_input }}
+          - --hostname={{ tailscale_hostname }}
+        timeout: 120
+      when: (tailscale_status.stdout | from_json).BackendState | default('') != 'Running'
+      changed_when: true
+      no_log: true
+      become: true
+
+    - name: Read the Tailscale serve config
+      ansible.builtin.command: tailscale serve status --json
+      register: serve_status
+      changed_when: false
+      become: true
+
+    - name: Serve the app over HTTPS on the tailnet
+      ansible.builtin.command:
+        argv: [tailscale, serve, --bg, --https=443, "http://127.0.0.1:{{ ishi_port }}"]
+        timeout: 60
+      when: ('http://127.0.0.1:' ~ ishi_port) not in serve_status.stdout
+      changed_when: true
+      become: true
+
+    - name: Keep the Mac awake on AC power and restart it after a power loss
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          before=$(pmset -g custom)
+          pmset -c sleep 0
+          if pmset -g cap | grep -w autorestart >/dev/null; then
+            pmset -a autorestart 1
+          else
+            echo no-autorestart
+          fi
+          after=$(pmset -g custom)
+          test "$(printf '%s\n' "$after" | awk '/^AC Power/ {ac = 1} /^Battery Power/ {ac = 0} ac && $1 == "sleep" {print $2}')" = 0
+          [ "$before" = "$after" ] || echo changed
+      register: pmset
+      changed_when: "'changed' in pmset.stdout"
+      become: true
+
+    - name: Report a Mac without autorestart
+      ansible.builtin.debug:
+        msg: pmset on this Mac has no autorestart setting, so it stays off after a power loss until someone presses the power button.
+      when: "'no-autorestart' in pmset.stdout"
+
+    - name: Wait for the Docker engine in colima
+      ansible.builtin.command: "{{ docker_bin }} info"
+      environment:
+        DOCKER_HOST: "{{ docker_host }}"
+      register: engine
+      until: engine.rc == 0
+      retries: 60
+      delay: 10
+      changed_when: false
+
 - name: Deploy the app
   hosts: ishi
   tags: [app]

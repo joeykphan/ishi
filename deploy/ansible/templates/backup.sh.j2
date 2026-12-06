@@ -1,0 +1,30 @@
+#!/bin/sh
+# Copies the database out of the {{ ishi_volume }} volume into {{ ishi_home }}/backups and keeps the newest {{ backup_keep }}.
+set -eu
+umask 077
+
+: "${DOCKER:={{ docker_bin }}}"
+: "${DOCKER_HOST:={{ docker_host }}}"
+: "${ISHI_VOLUME:={{ ishi_volume }}}"
+: "${BACKUP_IMAGE:={{ backup_image }}}"
+: "${BACKUP_DIR:={{ ishi_home }}/backups}"
+: "${BACKUP_KEEP:={{ backup_keep }}}"
+export DOCKER_HOST
+
+out="$BACKUP_DIR/ishi-$(date -u +%Y%m%dT%H%M%SZ).db"
+trap 'rm -f "$out.tmp"' EXIT
+
+# The container runs as the server's uid, so any -wal or -shm file it creates stays writable by the server.
+"$DOCKER" run --rm --network none --user 65532:65532 --volume "$ISHI_VOLUME:/data" \
+	--entrypoint sh "$BACKUP_IMAGE" -c '
+		set -eu
+		test -f /data/ishi.db || { echo "no database in the volume yet" >&2; exit 1; }
+		sqlite3 /data/ishi.db ".backup /tmp/ishi.db"
+		test "$(sqlite3 /tmp/ishi.db "PRAGMA integrity_check")" = ok
+		cat /tmp/ishi.db' > "$out.tmp"
+mv "$out.tmp" "$out"
+
+ls "$BACKUP_DIR"/ishi-*.db | sort -r | tail -n "+$((BACKUP_KEEP + 1))" | while read -r old; do
+	rm -f "$old"
+done
+echo "wrote $out"

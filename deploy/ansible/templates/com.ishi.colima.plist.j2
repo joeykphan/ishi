@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.ishi.colima</string>
+	<key>UserName</key>
+	<string>{{ ansible_facts.user_id }}</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>{{ brew_prefix }}/bin/colima</string>
+		<string>start</string>
+		<string>--foreground</string>
+		<string>--vm-type</string>
+		<string>vz</string>
+		<string>--runtime</string>
+		<string>docker</string>
+		<string>--cpus</string>
+		<string>{{ colima_cpus }}</string>
+		<string>--memory</string>
+		<string>{{ colima_memory_gib }}</string>
+		<string>--disk</string>
+		<string>{{ colima_disk_gib }}</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>{{ ansible_facts.user_dir }}</string>
+		<key>USER</key>
+		<string>{{ ansible_facts.user_id }}</string>
+		<key>PATH</key>
+		<string>{{ remote_path }}</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>{{ ishi_home }}/logs/colima.log</string>
+	<key>StandardErrorPath</key>
+	<string>{{ ishi_home }}/logs/colima.log</string>
+</dict>
+</plist>
