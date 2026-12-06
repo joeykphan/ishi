@@ -1,0 +1,93 @@
+---
+- name: Deploy the app
+  hosts: ishi
+  tags: [app]
+  gather_facts: true
+  gather_subset: [min]
+  environment:
+    PATH: "{{ remote_path }}"
+    DOCKER_HOST: "{{ docker_host }}"
+  tasks:
+    - name: Check ishi_version
+      ansible.builtin.assert:
+        that:
+          - ishi_version is defined
+          - ishi_version is string
+          - ishi_version is match('^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')
+        fail_msg: Pass the image tag to deploy, for example -e ishi_version=1.2.0.
+        quiet: true
+
+    - name: Wait for the Docker engine in colima
+      ansible.builtin.command: "{{ docker_bin }} info"
+      register: engine
+      until: engine.rc == 0
+      retries: 30
+      delay: 5
+      changed_when: false
+
+    - name: Look for the Teller certificate and key
+      ansible.builtin.stat:
+        path: "{{ ishi_home }}/secrets/{{ item }}"
+      loop: [teller-cert.pem, teller-key.pem]
+      register: teller_files
+
+    - name: Decide whether the server gets a Teller identity
+      ansible.builtin.set_fact:
+        teller_identity: "{{ teller_files.results | selectattr('stat.exists') | list | length == 2 }}"
+
+    - name: Require both Teller files or neither
+      ansible.builtin.assert:
+        that: teller_identity or (teller_files.results | selectattr('stat.exists') | list | length == 0)
+        fail_msg: "{{ ishi_home }}/secrets needs both teller-cert.pem and teller-key.pem, or neither."
+        quiet: true
+
+    # The container runs as uid 65532 and sees the host file mode through colima's mount.
+    # The 0700 secrets directory keeps other Mac users out.
+    - name: Let the container read the Teller files
+      ansible.builtin.file:
+        path: "{{ ishi_home }}/secrets/{{ item }}"
+        mode: "0444"
+      loop: [teller-cert.pem, teller-key.pem]
+      when: teller_identity
+
+    - name: Write the server environment
+      ansible.builtin.template:
+        src: ishi.env.j2
+        dest: "{{ ishi_home }}/ishi.env"
+        mode: "0600"
+
+    - name: Write the compose file
+      ansible.builtin.template:
+        src: compose.yml.j2
+        dest: "{{ ishi_home }}/compose.yml"
+        mode: "0600"
+
+    - name: Pull the image
+      ansible.builtin.command:
+        cmd: "{{ docker_bin }} compose --file compose.yml pull --quiet"
+        chdir: "{{ ishi_home }}"
+      changed_when: false
+
+    - name: Start the container
+      ansible.builtin.command:
+        cmd: "{{ docker_bin }} compose --file compose.yml up --detach --remove-orphans"
+        chdir: "{{ ishi_home }}"
+      register: up
+      changed_when: up.stderr is search('Creat|Recreat|Start')
+
+    # `up` has already replaced the old container, so only the new version can answer.
+    # 401 is the normal answer without a session cookie.
+    - name: Wait for the server to answer
+      ansible.builtin.uri:
+        url: http://127.0.0.1:{{ ishi_port }}/api/me
+        status_code: [200, 401]
+      register: health
+      until: health is succeeded
+      retries: 30
+      delay: 2
+
+    - name: Record the deployed version
+      ansible.builtin.copy:
+        content: "{{ ishi_version }}\n"
+        dest: "{{ ishi_home }}/VERSION"
+        mode: "0644"

@@ -1,0 +1,29 @@
+---
+brew_prefix: /usr/local
+# Non-interactive SSH sessions on macOS do not put Homebrew on PATH.
+remote_path: "{{ brew_prefix }}/bin:{{ brew_prefix }}/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
+docker_bin: "{{ brew_prefix }}/bin/docker"
+docker_host: "unix://{{ ansible_facts.user_dir }}/.colima/default/docker.sock"
+
+ishi_home: "{{ ansible_facts.user_dir }}/ishi"
+ishi_image: ghcr.io/joeykphan/ishi-prod
+ishi_project: ishi
+ishi_volume: ishi-data
+ishi_port: 8080
+# Extra server environment variables, such as SYNC_INTERVAL_MINUTES. See DESIGN.md.
+ishi_env: {}
+
+colima_cpus: 2
+colima_memory_gib: 2
+colima_disk_gib: 20
+
+tailscale_hostname: ishi
+tailscale_auth_key: "{{ lookup('ansible.builtin.env', 'TS_AUTHKEY') }}"
+
+teller_cert_src: ""
+teller_key_src: ""
+
+backup_image: keinos/sqlite3:3.54.1@sha256:b577e65892c6468d94b390097eda4488e05253470c161bdea68a05abb961fa17
+backup_keep: 14
+backup_hour: 3
+backup_minute: 30
