@@ -263,6 +263,10 @@
         src: compose.yml.j2
         dest: "{{ ishi_home }}/compose.yml"
         mode: "0600"
+      notify: Back up the database
+
+    - name: Back up the database before the container changes
+      ansible.builtin.meta: flush_handlers
 
     - name: Pull the image
       ansible.builtin.command:
@@ -293,3 +297,12 @@
         content: "{{ ishi_version }}\n"
         dest: "{{ ishi_home }}/VERSION"
         mode: "0644"
+
+  handlers:
+    # A newer release can migrate the schema, and an older server then refuses the database.
+    # This backup is the one to restore when rolling back across such a release.
+    - name: Back up the database
+      ansible.builtin.command: "{{ ishi_home }}/backup.sh"
+      register: backup
+      changed_when: backup.rc == 0
+      failed_when: backup.rc not in [0, 3]

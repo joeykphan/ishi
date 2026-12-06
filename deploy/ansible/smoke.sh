@@ -78,8 +78,12 @@ expect "restore rejects a bad file and leaves the server up" "$(api -o /dev/null
 "$home/backup.sh" >/dev/null
 expect "restore brings back the backed-up users" "$(users "$(ls "$home"/backups/ishi-2*.db | sort | tail -n 1)")" Alex
 
+newest_backup() { ls "$home"/backups/ishi-2*.db | sort | tail -n 1; }
+before_rollback=$(newest_backup)
+sleep 1
 deploy "$rollback"
 expect "VERSION after rollback" "$(cat "$home/VERSION")" "$rollback"
+expect "rollback backs up the database first" "$([ "$(newest_backup)" != "$before_rollback" ] && users "$(newest_backup)")" Alex
 expect "rollback runs the older image" "$(docker compose --project-name "$id" ps --format '{{.Image}}')" "ghcr.io/joeykphan/ishi-prod:$rollback"
 expect "household survives the rollback" "$(me)" '{"error":{"code":"unauthenticated","message":"not logged in"}}'
 
