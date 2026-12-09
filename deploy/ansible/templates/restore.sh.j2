@@ -1,6 +1,4 @@
 #!/bin/sh
-# Usage: restore.sh BACKUP_FILE
-# Replaces the database in the {{ ishi_volume }} volume with BACKUP_FILE and keeps the old one as ishi.db.pre-restore.
 set -eu
 
 : "${DOCKER:={{ docker_bin }}}"
@@ -14,7 +12,7 @@ backup=${1:?usage: restore.sh BACKUP_FILE}
 test -s "$backup"
 
 in_volume() {
-	"$DOCKER" run --rm -i --network none --user 65532:65532 --volume "$ISHI_VOLUME:/data" \
+	"$DOCKER" run --rm -i --network none --user {{ ishi_uid }}:{{ ishi_uid }} --volume "$ISHI_VOLUME:/data" \
 		--entrypoint sh "$BACKUP_IMAGE" -c "set -eu; $1"
 }
 

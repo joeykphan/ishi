@@ -1,10 +1,6 @@
 ---
-# Copy to inventory.yml, which git ignores. ansible_host can be a name from ~/.ssh/config.
 ishi:
   hosts:
     obsidian:
       ansible_host: obsidian
       ansible_user: joeyphan
-      # Optional. Setup copies these local files into ~/ishi/secrets on the Mac.
-      # teller_cert_src: ~/.config/ishi/certificate.pem
-      # teller_key_src: ~/.config/ishi/private_key.pem

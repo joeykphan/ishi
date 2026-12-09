@@ -10,7 +10,7 @@ ishi_image: ghcr.io/joeykphan/ishi-prod
 ishi_project: ishi
 ishi_volume: ishi-data
 ishi_port: 8080
-# Extra server environment variables, such as SYNC_INTERVAL_MINUTES. See DESIGN.md.
+ishi_uid: 65532
 ishi_env: {}
 
 colima_cpus: 2
@@ -25,5 +25,6 @@ teller_key_src: ""
 
 backup_image: keinos/sqlite3:3.54.1@sha256:b577e65892c6468d94b390097eda4488e05253470c161bdea68a05abb961fa17
 backup_keep: 14
+backup_exit_no_database: 3
 backup_hour: 3
 backup_minute: 30

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs the app play, backup.sh, and restore.sh against this machine's Docker under a throwaway
-# project, volume, port, and directory, then removes them. It installs nothing.
-# Usage: smoke.sh [FIRST_VERSION] [ROLLBACK_VERSION]
 set -euo pipefail
 cd "$(dirname "$0")"
 

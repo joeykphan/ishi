@@ -244,8 +244,7 @@
         quiet: true
 
     # The container runs as uid 65532 and sees the host file mode through colima's mount.
-    # The 0700 secrets directory keeps other Mac users out.
-    - name: Let the container read the Teller files
+    - name: Let the container user read the Teller files inside the 0700 secrets directory
       ansible.builtin.file:
         path: "{{ ishi_home }}/secrets/{{ item }}"
         mode: "0444"
@@ -263,7 +262,7 @@
         src: compose.yml.j2
         dest: "{{ ishi_home }}/compose.yml"
         mode: "0600"
-      notify: Back up the database
+      notify: Back up the database as a rollback point
 
     - name: Back up the database before the container changes
       ansible.builtin.meta: flush_handlers
@@ -281,9 +280,7 @@
       register: up
       changed_when: up.stderr is search('Creat|Recreat|Start')
 
-    # `up` has already replaced the old container, so only the new version can answer.
-    # 401 is the normal answer without a session cookie.
-    - name: Wait for the server to answer
+    - name: Wait for /api/me to answer, where 401 means the server is up with no session
       ansible.builtin.uri:
         url: http://127.0.0.1:{{ ishi_port }}/api/me
         status_code: [200, 401]
@@ -299,10 +296,8 @@
         mode: "0644"
 
   handlers:
-    # A newer release can migrate the schema, and an older server then refuses the database.
-    # This backup is the one to restore when rolling back across such a release.
-    - name: Back up the database
+    - name: Back up the database as a rollback point
       ansible.builtin.command: "{{ ishi_home }}/backup.sh"
       register: backup
       changed_when: backup.rc == 0
-      failed_when: backup.rc not in [0, 3]
+      failed_when: backup.rc not in [0, backup_exit_no_database]
