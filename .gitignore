@@ -4,3 +4,5 @@
 *.db-wal
 test-results
 playwright-report
+/deploy/ansible/inventory.yml
+/deploy/ansible/collections

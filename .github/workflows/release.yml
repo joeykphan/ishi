@@ -64,3 +64,13 @@ jobs:
         run: |
           printf '## Container image\n\n    docker pull %s\n\nThe CycloneDX SBOM for this image is attached.\n' "$REF" > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" "$SBOM" --verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md"
+
+  deploy:
+    name: deploy
+    needs: [image-prod, release]
+    if: ${{ !contains(github.ref_name, '-') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ github.ref_name }}

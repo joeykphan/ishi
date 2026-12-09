@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+: "${DOCKER:={{ docker_bin }}}"
+: "${DOCKER_HOST:={{ docker_host }}}"
+: "${ISHI_VOLUME:={{ ishi_volume }}}"
+: "${BACKUP_IMAGE:={{ backup_image }}}"
+: "${COMPOSE_FILE:={{ ishi_home }}/compose.yml}"
+export DOCKER_HOST COMPOSE_FILE
+
+backup=${1:?usage: restore.sh BACKUP_FILE}
+test -s "$backup"
+
+in_volume() {
+	"$DOCKER" run --rm -i --network none --user {{ ishi_uid }}:{{ ishi_uid }} --volume "$ISHI_VOLUME:/data" \
+		--entrypoint sh "$BACKUP_IMAGE" -c "set -eu; $1"
+}
+
+in_volume '
+	cat > /data/ishi.db.restore
+	test "$(sqlite3 /data/ishi.db.restore "PRAGMA integrity_check")" = ok || {
+		rm -f /data/ishi.db.restore
+		echo "the backup fails PRAGMA integrity_check" >&2
+		exit 1
+	}' < "$backup"
+"$DOCKER" compose stop
+# The old -wal file moves with the old database. Left in place, SQLite would replay it into the restored one.
+in_volume '
+	rm -f /data/ishi.db.pre-restore /data/ishi.db.pre-restore-wal /data/ishi.db-shm
+	for suffix in "" -wal; do
+		if [ -f "/data/ishi.db$suffix" ]; then mv "/data/ishi.db$suffix" "/data/ishi.db.pre-restore$suffix"; fi
+	done
+	mv /data/ishi.db.restore /data/ishi.db' < /dev/null
+"$DOCKER" compose start
+echo "restored $backup"

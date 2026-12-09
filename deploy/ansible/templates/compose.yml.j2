@@ -1,0 +1,21 @@
+# Written by deploy/ansible. Changes here are lost on the next deploy.
+name: {{ ishi_project }}
+
+services:
+  ishi:
+    image: {{ ishi_image }}:{{ ishi_version }}
+    platform: linux/amd64
+    restart: unless-stopped
+    env_file: {{ ishi_home }}/ishi.env
+    ports:
+      - 127.0.0.1:{{ ishi_port }}:8080
+    volumes:
+      - data:/data
+{% if teller_identity %}
+      - {{ ishi_home }}/secrets/teller-cert.pem:/run/secrets/teller-cert.pem:ro
+      - {{ ishi_home }}/secrets/teller-key.pem:/run/secrets/teller-key.pem:ro
+{% endif %}
+
+volumes:
+  data:
+    name: {{ ishi_volume }}

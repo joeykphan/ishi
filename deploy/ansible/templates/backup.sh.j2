@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+umask 077
+
+: "${DOCKER:={{ docker_bin }}}"
+: "${DOCKER_HOST:={{ docker_host }}}"
+: "${ISHI_VOLUME:={{ ishi_volume }}}"
+: "${BACKUP_IMAGE:={{ backup_image }}}"
+: "${BACKUP_DIR:={{ ishi_home }}/backups}"
+: "${BACKUP_KEEP:={{ backup_keep }}}"
+export DOCKER_HOST
+
+# Mounting a missing volume would create it owned by root.
+if ! "$DOCKER" volume inspect "$ISHI_VOLUME" >/dev/null 2>&1; then
+	echo "no volume $ISHI_VOLUME yet" >&2
+	exit {{ backup_exit_no_database }}
+fi
+
+out="$BACKUP_DIR/ishi-$(date -u +%Y%m%dT%H%M%SZ).db"
+trap 'rm -f "$out.tmp"' EXIT
+
+"$DOCKER" run --rm --network none --user {{ ishi_uid }}:{{ ishi_uid }} --volume "$ISHI_VOLUME:/data" \
+	--entrypoint sh "$BACKUP_IMAGE" -c '
+		set -eu
+		test -f /data/ishi.db || { echo "no database in the volume yet" >&2; exit {{ backup_exit_no_database }}; }
+		sqlite3 /data/ishi.db ".backup /tmp/ishi.db"
+		test "$(sqlite3 /tmp/ishi.db "PRAGMA integrity_check")" = ok
+		cat /tmp/ishi.db' > "$out.tmp"
+mv "$out.tmp" "$out"
+
+ls "$BACKUP_DIR"/ishi-*.db | sort -r | tail -n "+$((BACKUP_KEEP + 1))" | while read -r old; do
+	rm -f "$old"
+done
+echo "wrote $out"

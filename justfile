@@ -60,3 +60,33 @@ coverage:
     cargo llvm-cov report --cobertura --output-path target/llvm-cov-target/cobertura.xml
     cargo llvm-cov report --summary-only --fail-under-lines "$(sed -n 's/^fail-under-lines = //p' Cargo.toml)"
     pnpm --dir web coverage
+
+# Lint the Ansible playbook in deploy/ansible and check its syntax.
+deploy-check: _deploy-collections
+    cd deploy/ansible && ansible-lint --profile production site.yml
+    cd deploy/ansible && ansible-playbook -i inventory.example.yml --syntax-check site.yml
+
+# Set up the Mac once over SSH. Prompts for its sudo password. Extra arguments go to ansible-playbook.
+deploy-setup host user *args: _deploy-collections
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd deploy/ansible
+    inventory=$(mktemp)
+    trap 'rm -f "$inventory"' EXIT
+    printf '[ishi]\n%s ansible_user=%s\n' '{{trim_start_match(host, "host=")}}' '{{trim_start_match(user, "user=")}}' > "$inventory"
+    ansible-playbook -i "$inventory" site.yml --tags setup --ask-become-pass {{args}}
+
+# Deploy an image tag, such as 1.2.0, to the Mac in deploy/ansible/inventory.yml. Deploy an older tag to roll back.
+deploy version: _deploy-collections
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd deploy/ansible
+    [ -f inventory.yml ] || { echo "Copy deploy/ansible/inventory.example.yml to inventory.yml and set the Mac's host and user." >&2; exit 1; }
+    ansible-playbook site.yml --tags app -e ishi_version='{{trim_start_match(trim_start_match(version, "version="), "v")}}'
+
+# Run the app play, backup, restore, and a rollback against this machine's Docker, then clean up.
+deploy-smoke: _deploy-collections
+    deploy/ansible/smoke.sh
+
+_deploy-collections:
+    cd deploy/ansible && ansible-galaxy collection install -r requirements.yml -p collections >/dev/null

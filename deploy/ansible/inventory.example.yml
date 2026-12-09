@@ -1,0 +1,6 @@
+---
+ishi:
+  hosts:
+    obsidian:
+      ansible_host: obsidian
+      ansible_user: joeyphan
